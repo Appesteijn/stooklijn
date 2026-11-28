@@ -71,6 +71,7 @@ from .discovery import (
     async_discover_openquatt_entities,
     async_config_quatt_hubs,
     async_discover_quatt_entities,
+    async_openquatt_feedback_substitutes,
     async_openquatt_node_entities,
     async_resolve_candidates,
     async_resolve_entity,
@@ -259,7 +260,11 @@ def async_source_entity(
         if active:
             return active
 
-    return async_resolve_entity(hass, config or {}, conf_key, role)
+    entity_id = async_resolve_entity(hass, config or {}, conf_key, role)
+    substitutes = async_openquatt_feedback_substitutes(hass)
+    if entity_id in substitutes:
+        return substitutes[entity_id]
+    return entity_id
 
 
 @callback

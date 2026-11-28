@@ -296,6 +296,72 @@ OPENQUATT_NAMES: dict[str, tuple[str, ...]] = {
 }
 
 
+#: Bronkeuzes waarbij OpenQuatt de kamer van buitenaf krijgt. Dan is
+#: "(Selected)" geen thermostaat meer maar wat Home Assistant, de API of MQTT
+#: erin zet — en dat kan de kamerspiegel van deze integratie zelf zijn.
+OPENQUATT_EXTERNAL_INPUTS = frozenset({"HA input", "API input", "MQTT"})
+
+#: Rol → (gekozen waarde, bronkeuze, ruwe waarden in volgorde van voorkeur).
+#: Zie ``async_openquatt_feedback_substitutes``.
+OPENQUATT_SELECTED_RAW: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    ROLE_INDOOR_TEMP: (
+        "Room Temperature (Selected)", "Room Temperature Source",
+        ("OT - Room Temperature", "CIC - Room temperature"),
+    ),
+    ROLE_ROOM_SETPOINT: (
+        "Room Setpoint (Selected)", "Room Setpoint Source",
+        ("OT - Room Setpoint", "CIC - Room setpoint"),
+    ),
+}
+
+
+@callback
+def async_openquatt_feedback_substitutes(
+    hass: HomeAssistant, node: dict[str, str] | None = None
+) -> dict[str, str | None]:
+    """``(Selected)``-entity → wat er in plaats daarvan gelezen moet worden.
+
+    Alleen voor rollen waarvan de bronkeuze in OpenQuatt nu op een externe
+    ingang staat (``OPENQUATT_EXTERNAL_INPUTS``). Wie OpenQuatt op de
+    begrensde kamertemperatuur laat regelen (KAMERSENSOREN_PLAN.md, stap 6),
+    zet "Room Temperature Source" op "HA input" met de spiegel als bron. Las
+    de integratie dan nog "(Selected)" als thermostaat, dan werd de spiegel
+    ``min(zichzelf, referentie + 0,3)``: hij kan alleen nog dalen, OpenQuatt
+    ziet een steeds koudere kamer en stookt door. Hetzelfde geldt straks voor
+    het setpoint (MPC_ZON_PLAN.md, stap 5: T_plan via HA input).
+
+    De vervanger is de eerste ruwe waarde van de node die een getal geeft
+    (OT, dan CiC), anders de eerste die bestaat; None als er geen is. Een
+    vervanger die niets levert valt in het register vanzelf af.
+    """
+    if node is None:
+        node = _async_openquatt_node(hass)
+    if not node:
+        return {}
+    out: dict[str, str | None] = {}
+    for selected_name, select_name, raw_names in OPENQUATT_SELECTED_RAW.values():
+        selected = node.get(selected_name)
+        select = node.get(select_name)
+        state = hass.states.get(select) if select else None
+        if not selected or state is None or state.state not in OPENQUATT_EXTERNAL_INPUTS:
+            continue
+        raws = [node[n] for n in raw_names if n in node]
+        live = [e for e in raws if _has_number(hass, e)]
+        out[selected] = (live or raws or [None])[0]
+    return out
+
+
+def _has_number(hass: HomeAssistant, entity_id: str) -> bool:
+    state = hass.states.get(entity_id)
+    if state is None:
+        return False
+    try:
+        float(state.state)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 @callback
 def async_quatt_hub(hass: HomeAssistant, entity_id: str | None) -> str | None:
     """Geef de CiC (hub) waar een Quatt-entity bij hoort, of None.
@@ -744,6 +810,23 @@ def async_resolve_candidates(
         openquatt.get(role),
         *FALLBACK_ENTITIES.get(role, ()),
     ]
+
+    # Nooit de eigen uitgang terug inlezen: "(Selected)" met een externe
+    # bronkeuze wordt de ruwe waarde, ook als de gebruiker "(Selected)" zelf
+    # heeft ingesteld (zie ``async_openquatt_feedback_substitutes``).
+    substitutes = async_openquatt_feedback_substitutes(hass)
+    if substitutes:
+        swapped = []
+        for entity_id in ordered:
+            key = (entity_id or "").strip()
+            if key in substitutes:
+                if substitutes[key]:
+                    explicit.discard(key)
+                    explicit.add(substitutes[key])
+                swapped.append(substitutes[key])
+            else:
+                swapped.append(entity_id)
+        ordered = swapped
 
     candidates: list[str] = []
     for entity_id in ordered:
