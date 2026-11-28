@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from time import monotonic
 import logging
 import math
+import statistics
 import time
 from typing import Any
 from urllib.parse import quote
@@ -38,6 +39,7 @@ from homeassistant.util import dt as dt_util
 
 from .analysis.model_benchmark import Comparison, compare
 from .analysis.min_power import MinPowerCurve, learn_min_power
+from .analysis.replay import REPLAY_DAYS as REPLAY_SETPOINT_DAYS
 from .analysis.shift_room_temp import TRACK_WINDOW_HOURS
 from .analysis.stooklijn import freezing_capacity
 from .analysis.thermal_model import (
@@ -3653,8 +3655,13 @@ class QuattModelBenchmarkSensor(
             )
             replay_out = None
             if result.approved and result.params_use and u is not None and bp is not None:
+                # Een kopie: de executor-thread mag niet over het log lopen
+                # terwijl er een nieuwe ophaling bijkomt.
+                forecasts = SolarForecastLog.from_dict(
+                    self._mpc.solar_forecast_log.to_dict())
                 replay_out = await self.hass.async_add_executor_job(
-                    _run_replay, result.params_use, rows, u, bp
+                    _run_replay, result.params_use, rows, u, bp, forecasts,
+                    getattr(self._mpc, "solar_lead_factor", None),
                 )
         except Exception:
             _LOGGER.warning("Modelvergelijking mislukt", exc_info=True)
@@ -3673,17 +3680,42 @@ class QuattModelBenchmarkSensor(
         self.async_write_ha_state()
 
 
-def _run_replay(params_dict, rows, u, balance_point) -> dict | None:
+def _run_replay(params_dict, rows, u, balance_point, forecasts=None,
+                lead_factor=None) -> dict | None:
     """De naspeler op het goedgekeurde 2R2C; executor. Een fout kost alleen
-    de naspeler, niet de vergelijking."""
-    from .analysis.replay import replay
+    de naspeler, niet de vergelijking. De zonplanner (MPC_ZON_PLAN.md, stap 3)
+    staat eronder als ``zonplanner``; een fout daarin kost alleen die."""
+    from .analysis.replay import replay, replay_sun_planner
     from .analysis.thermal_model_2r2c import TwoStateParams
 
     try:
-        return replay(TwoStateParams.from_dict(params_dict), rows, u, balance_point)
+        params = TwoStateParams.from_dict(params_dict)
+        out = replay(params, rows, u, balance_point)
     except Exception:  # noqa: BLE001
         _LOGGER.warning("Naspeler mislukt", exc_info=True)
         return None
+    try:
+        out["zonplanner"] = replay_sun_planner(
+            params, rows, u, balance_point, setpoint=_logged_setpoint(rows),
+            forecasts=forecasts, lead_factor=lead_factor)
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("Zonplanner in de naspeler mislukt", exc_info=True)
+    return out
+
+
+def _logged_setpoint(rows, days: float = REPLAY_SETPOINT_DAYS) -> float | None:
+    """Mediaan van het setpoint in het logboek over de naspeeldagen, of None
+    als het logboek geen setpoint kent (van vóór beta.9, of geen thermostaat)."""
+    from .highres_log import COLUMNS
+
+    i = COLUMNS.index("setpoint")
+    if not rows:
+        return None
+    last = max(r[0] for r in rows)
+    vals = [r[i] for r in rows
+            if r[0] >= last - days * 86400 and len(r) > i
+            and r[i] is not None and math.isfinite(r[i])]
+    return float(statistics.median(vals)) if vals else None
 
 
 def _compare_anchored(rows, model, u, balance_point, now_ts):

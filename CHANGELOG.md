@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **Zonplanner in de naspeler** (tweede stap naar sturen met de zon). Zodra
+  het huismodel (2R2C) goedgekeurd is, rekent de naspeler ook na wat een
+  planner zou doen die 24 uur vooruit kijkt en vóór de zon minder stookt,
+  naast OpenQuatt zoals het nu regelt: kWh, graaduren boven en onder het
+  setpoint, met de zon die kwam, met de bewaarde verwachting, en zonder zon.
+  Attribuut `naspeler.zonplanner` op de modelvergelijking. Stuurt niets.
+
 ## v0.10.7-beta.22 — 2026-11-28
 
 - **Afwijking voor *Huismodel + kamer*** (Tweakers 28-11). Nieuwe sensor

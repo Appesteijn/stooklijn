@@ -138,6 +138,19 @@ def resample(
     altijd op: na een teruglopende klok — een NTP-correctie bij een herstart
     zonder RTC — staan er oudere stempels achter nieuwere.
     """
+    return [seg for seg, _ in resample_with_start(rows, dt_hours, min_coverage, max_fill_hours)]
+
+
+def resample_with_start(
+    rows: list[list[float]],
+    dt_hours: float = DEFAULT_DT_HOURS,
+    min_coverage: float = MIN_BUCKET_COVERAGE,
+    max_fill_hours: float = 0.0,
+) -> list[tuple[Segment, float]]:
+    """Zoals ``resample``, met per reeks het begin van de eerste bak (UTC-
+    seconden). Bak ``i`` van een reeks begint op ``start + i·dt``. Voor wie
+    de reeks aan klokuren moet koppelen, zoals de zonplanner in de naspeler
+    aan de bewaarde zonverwachtingen."""
     if len(rows) < 2:
         return []
     data = np.asarray(rows, dtype=float)
@@ -167,7 +180,7 @@ def resample(
 
     max_missing = int(round(max_fill_hours / dt_hours))
     breaks = np.flatnonzero(np.diff(buckets) - 1 > max_missing) + 1
-    segments: list[Segment] = []
+    segments: list[tuple[Segment, float]] = []
     for idx, vals in zip(np.split(buckets, breaks), np.split(means, breaks)):
         if len(idx) < 2:
             continue
@@ -176,7 +189,8 @@ def resample(
             vals = np.column_stack(
                 [np.interp(full, idx, vals[:, i]) for i in range(vals.shape[1])]
             )
-        segments.append(tuple(vals[:, i].copy() for i in range(4)))  # type: ignore[arg-type]
+        seg = tuple(vals[:, i].copy() for i in range(4))
+        segments.append((seg, float(idx[0]) * bucket_s))  # type: ignore[arg-type]
     return segments
 
 

@@ -579,3 +579,24 @@ Zo verschilt alleen de zon, en kunnen er varianten bij zonder nieuwe data.
   niet het uurgemiddelde: de kamerlijn voorspelt de kamer op het hele uur.
 - `test_juiste_zon_geen_fout` houdt de uitlijning exact (fout 0 op een
   gesimuleerd huis met de juiste zon).
+
+## De zonplanner speelt na op vijf minuten, met de firmware erom
+
+`replay.replay_sun_planner` (MPC_ZON_PLAN.md, stap 3) rekent niet per uur zoals
+de oude naspeelvarianten, maar op vijf minuten met OpenQuatt Power House als
+regelaar (`sun_planner.power_house`: feedforward + Kp × de afstand tot de
+**rand** van de band −0,1/+0,3 K, zoals `oq_power_house_demand_logic.h`). De
+planner levert de feedforward (vermogen van het uur) en het doel van de band
+(de geplande kamer). Op uurstappen is die band niet te zien, en dan lijkt
+"doorschieten" iets anders dan het is.
+
+- **Vergelijk de planner met zichzelf zonder zon**, niet alleen met
+  `firmware`. Het verschil met `firmware` bevat ook een andere gemiddelde
+  kamer (de feedforward uit het balanspunt kent alleen de gemiddelde zon van
+  zijn eigen periode); `zonplanner_zonder_zon` → `zonplanner` is wat de zon
+  kennen oplevert. Testhuis, november 2026: 0,4 %; nagebootst voorjaar 2 %.
+- **De responsie `G` is per kW** (`SunPlanner.G`, `test_responsie_per_kw`).
+  Het prototype rekende per mW; de planner zette dan alles op vol en de kamer
+  liep 1,7 K boven het setpoint, zonder dat er iets crashte.
+- Het huis en de planner zijn hetzelfde goedgekeurde 2R2C met de echte
+  toestand: een bovengrens. Een planner met g × 1,5 ging het eerst te koud.
