@@ -11,12 +11,6 @@ commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
   naast OpenQuatt zoals het nu regelt: kWh, graaduren boven en onder het
   setpoint, met de zon die kwam, met de bewaarde verwachting, en zonder zon.
   Attribuut `naspeler.zonplanner` op de modelvergelijking. Stuurt niets.
-- **Geen lus als OpenQuatt op de kamerspiegel regelt.** Staat "Room
-  Temperature Source" (of "Room Setpoint Source") in OpenQuatt op HA input,
-  API of MQTT, dan leest de integratie niet meer "Room Temperature
-  (Selected)" maar de thermostaat zelf (OT, anders CiC), ook als "(Selected)"
-  in de opties staat. Anders las de spiegel zijn eigen uitgang terug en kon
-  hij alleen nog dalen.
 
 ## v0.10.7-beta.22 — 2026-11-28
 
