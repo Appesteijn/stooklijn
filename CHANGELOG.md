@@ -25,7 +25,8 @@ commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
   buitentemperatuur en luchtvochtigheid. Plus een tabel: ontdooiingen per
   draaiuur, per buitentemperatuur en luchtvochtigheid. Herkend op de
   ontdooivlag én een negatief thermisch vermogen (zoals de retourcorrectie).
-  Telt vanaf de installatie; er is geen terugblik. Kaart onder Systeem.
+  Bij de eerste start kijkt hij tot 10 dagen terug in de recorder (zover
+  die de ruwe historie bewaart); daarna telt hij live. Kaart onder Systeem.
 - **Luchtvochtigheid buiten** als optionele meting (Opties → Metingen). Leeg =
   de luchtvochtigheid uit de weer-entity.
 

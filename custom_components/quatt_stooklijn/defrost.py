@@ -302,6 +302,93 @@ class DefrostTracker:
 
 
 # --------------------------------------------------------------------------- #
+#  Terugblik uit de recorder                                                   #
+# --------------------------------------------------------------------------- #
+
+#: Zover terug bij de eerste start. De recorder bewaart ruwe states standaard
+#: tien dagen (``purge_keep_days``); wat er niet meer is, komt er niet.
+BACKFILL_DAYS = 10
+#: Stap bij het naspelen: dezelfde als live.
+BACKFILL_STEP_S = 30.0
+
+
+class _Cursor:
+    """Waarde van een stapfunctie ``[(ts, waarde), ...]`` op oplopende tijden."""
+
+    def __init__(self, series):
+        self._s = sorted(series or [], key=lambda p: p[0])
+        self._i = -1
+
+    def at(self, ts: float):
+        s = self._s
+        while self._i + 1 < len(s) and s[self._i + 1][0] <= ts:
+            self._i += 1
+        return s[self._i][1] if self._i >= 0 else None
+
+
+def replay_history(
+    start_ts: float,
+    end_ts: float,
+    power: list,
+    flags: list[list],
+    t_out: list | None = None,
+    rh: list | None = None,
+    step_s: float = BACKFILL_STEP_S,
+) -> DefrostTracker:
+    """Speel recorderhistorie na in een nieuwe tracker, op dezelfde regels als
+    live: ontdooien = een vlag aan óf vermogen onder ``DEFROST_POWER_W``.
+
+    Elke reeks is ``[(ts, waarde)]``; vermogen en temperaturen als float of
+    None (onbekend), vlaggen als bool. Een ontdooiing die op ``end_ts`` nog
+    loopt, wordt daar gesloten.
+    """
+    from .const import DEFROST_POWER_W
+
+    tracker = DefrostTracker()
+    p_cur, t_cur, rh_cur = _Cursor(power), _Cursor(t_out), _Cursor(rh)
+    flag_curs = [_Cursor(f) for f in flags]
+    ts = start_ts
+    while ts < end_ts:
+        p = p_cur.at(ts)
+        defrosting = any(c.at(ts) for c in flag_curs) or (
+            p is not None and p < DEFROST_POWER_W)
+        tracker.sample(ts, defrosting, p, t_cur.at(ts), rh_cur.at(ts))
+        ts += step_s
+    if tracker.events and tracker.events[-1]["end"] is None:
+        tracker.events[-1]["end"] = ts - step_s
+    tracker._last_ts = None
+    return tracker
+
+
+def merge_before(history: DefrostTracker, live: DefrostTracker) -> None:
+    """Zet de terugblik vóór de live gegevens (``live`` wordt aangevuld).
+
+    De tijdvakken sluiten op elkaar aan: uren die in beide voorkomen worden
+    opgeteld. Eindigt de terugblik met een ontdooiing die live meteen
+    doorloopt, dan is dat er één, niet twee.
+    """
+    events = list(history.events)
+    live_events = list(live.events)
+    if events and live_events and events[-1]["end"] is not None and (
+        live_events[0]["start"] - events[-1]["end"] <= MERGE_GAP_S
+    ):
+        first = live_events.pop(0)
+        events[-1] = {"start": events[-1]["start"], "end": first["end"],
+                      "kwh": events[-1]["kwh"] + first["kwh"]}
+        bucket = live.hours.get(_hour(first["start"]))
+        if bucket is not None and bucket["starts"] > 0:
+            bucket["starts"] -= 1
+    live.events = events + live_events
+    for h, b in history.hours.items():
+        if h not in live.hours:
+            live.hours[h] = dict(b)
+            continue
+        target = live.hours[h]
+        for k, v in b.items():
+            target[k] = target.get(k, 0) + v
+
+
+# --------------------------------------------------------------------------- #
 #  Sensor                                                                      #
 # --------------------------------------------------------------------------- #
 
@@ -313,6 +400,46 @@ SAVE_DELAY_S = 300
 #: De state (en dus de kaart) om de zoveel tikken bijwerken: 10 × 30 s.
 STATE_EVERY_TICKS = 10
 STORAGE_VERSION = 1
+
+
+def _float(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _fetch_history(hass, start, end, power_e, temp_e, flag_es, rh_e, weather_e) -> dict:
+    """Recorderhistorie als reeksen ``[(ts, waarde)]``; in de executor."""
+    from homeassistant.components.recorder.history import (
+        get_significant_states,
+        state_changes_during_period,
+    )
+
+    def changes(entity_id):
+        if not entity_id:
+            return []
+        rows = state_changes_during_period(
+            hass, start, end, entity_id, no_attributes=True
+        ).get(entity_id, [])
+        return [(r.last_changed.timestamp(), r.state) for r in rows]
+
+    rh: list = [(t, _float(v)) for t, v in changes(rh_e)]
+    if not any(v is not None for _, v in rh) and weather_e:
+        # Luchtvochtigheid is een attribuut van de weer-entity: alleen alle
+        # states (ook zonder statewissel) dragen hem.
+        rows = get_significant_states(
+            hass, start, end, [weather_e], significant_changes_only=False
+        ).get(weather_e, [])
+        rh = [(r.last_updated.timestamp(), _float((r.attributes or {}).get("humidity")))
+              for r in rows]
+    return {
+        "power": [(t, _float(v)) for t, v in changes(power_e)],
+        "t_out": [(t, _float(v)) for t, v in changes(temp_e)],
+        "flags": [[(t, v == "on") for t, v in changes(e)] for e in flag_es],
+        "rh": rh,
+    }
 
 
 class QuattDefrostSensor(SensorEntity):
@@ -328,7 +455,7 @@ class QuattDefrostSensor(SensorEntity):
     # is groot (30 dagen, de tabel).
     _unrecorded_attributes = frozenset({
         "vandaag", "laatste_24_uur", "laatste_7_dagen", "laatste", "nu",
-        "per_dag", "per_buiten_en_vocht",
+        "per_dag", "per_buiten_en_vocht", "terugblik",
     })
 
     def __init__(self, hass, coordinator, entry) -> None:
@@ -343,6 +470,8 @@ class QuattDefrostSensor(SensorEntity):
         self._tracker = DefrostTracker()
         self._loaded = False
         self._now: dict = {}
+        #: Uitkomst van de terugblik; None = nog niet gedaan.
+        self._backfill: dict | None = None
 
     # -- bronnen ----------------------------------------------------------
 
@@ -384,13 +513,79 @@ class QuattDefrostSensor(SensorEntity):
 
     # -- lifecycle --------------------------------------------------------
 
+    def _snapshot(self) -> dict:
+        return {**self._tracker.to_dict(), "terugblik": self._backfill}
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        self._tracker = DefrostTracker.from_dict(await self._store.async_load())
+        stored = await self._store.async_load() or {}
+        self._tracker = DefrostTracker.from_dict(stored)
+        self._backfill = stored.get("terugblik")
         self._loaded = True
         self.async_on_remove(
             async_track_time_interval(self.hass, self._async_tick, SAMPLE_INTERVAL)
         )
+        if self._backfill is None:
+            self.hass.async_create_background_task(
+                self._async_backfill(), f"{DOMAIN} ontdooiingen terugblik"
+            )
+        self.async_write_ha_state()
+
+    async def _async_backfill(self) -> None:
+        """Eén keer: de laatste ``BACKFILL_DAYS`` uit de recorder naspelen.
+
+        Gaat mis (recorder nog niet klaar, database op slot), dan volgende
+        start opnieuw; de live teller loopt intussen gewoon.
+        """
+        from homeassistant.components.recorder import get_instance
+
+        # Laat: sensor.py importeert deze module.
+        from .sensor import _defrost_entities
+
+        end = dt_util.utcnow()
+        start = end - timedelta(days=BACKFILL_DAYS)
+        cfg = self._cfg()
+        power_e = async_source_entity(
+            self.hass, self._entry.entry_id, ROLE_TOTAL_POWER,
+            config=cfg, conf_key=CONF_POWER_ENTITY,
+        )
+        temp_e = async_source_entity(
+            self.hass, self._entry.entry_id, ROLE_OUTDOOR_TEMP,
+            config=cfg, conf_key=CONF_TEMP_ENTITIES,
+        )
+        flag_es = list(_defrost_entities(self.hass, self._coordinator, self._entry))
+        rh_e = cfg.get(CONF_OUTDOOR_HUMIDITY_ENTITY) or None
+        weather_e = cfg.get(CONF_WEATHER_ENTITY) or None
+        if not power_e and not flag_es:
+            self._backfill = {"reden": "geen vermogen en geen ontdooivlag"}
+            await self._store.async_save(self._snapshot())
+            return
+        try:
+            series = await get_instance(self.hass).async_add_executor_job(
+                _fetch_history, self.hass, start, end,
+                power_e, temp_e, flag_es, rh_e, weather_e,
+            )
+            history = await self.hass.async_add_executor_job(
+                replay_history, start.timestamp(), end.timestamp(),
+                series["power"], series["flags"], series["t_out"], series["rh"],
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("Ontdooiingen: terugblik uit de recorder mislukt", exc_info=True)
+            return
+        merge_before(history, self._tracker)
+        self._tracker.prune(end.timestamp())
+        first = min((t for t, _ in series["power"]), default=None)
+        self._backfill = {
+            "van": dt_util.utc_from_timestamp(max(first, start.timestamp())).isoformat()
+            if first is not None else None,
+            "tot": end.isoformat(),
+            "ontdooiingen": len(history.events),
+        }
+        _LOGGER.info(
+            "Ontdooiingen: terugblik uit de recorder, %d ontdooiingen sinds %s",
+            len(history.events), self._backfill["van"],
+        )
+        await self._store.async_save(self._snapshot())
         self.async_write_ha_state()
 
     async def _async_tick(self, _now=None) -> None:
@@ -412,9 +607,9 @@ class QuattDefrostSensor(SensorEntity):
         changed = self._tracker.sample(now.timestamp(), defrosting, self._power(), t_out, rh)
         self._tracker.prune(now.timestamp())
         if changed:
-            await self._store.async_save(self._tracker.to_dict())
+            await self._store.async_save(self._snapshot())
         else:
-            self._store.async_delay_save(self._tracker.to_dict, SAVE_DELAY_S)
+            self._store.async_delay_save(self._snapshot, SAVE_DELAY_S)
         # Elke state-wissel is een rij in de recorder, ook als alleen de
         # attributen veranderen. Daarom: bij een begin of eind, en verder om
         # de STATE_EVERY_TICKS tikken.
@@ -452,4 +647,5 @@ class QuattDefrostSensor(SensorEntity):
             "nu": self._now,
             "per_dag": t.per_day(now, tz),
             "per_buiten_en_vocht": t.table(now_ts - KEEP_DAYS * 86400),
+            "terugblik": self._backfill,
         }

@@ -2885,11 +2885,13 @@ views:
 
               {% endif %}
 
+              {% set tb = state_attr(s, 'terugblik') or {} %}{% if tb.van %}*Inclusief terugblik uit de recorder vanaf {{ tb.van[:10] }} ({{ tb.ontdooiingen }} ontdooiingen).*{% endif %}
+
               > Rijp ontstaat als de buitenunit onder 0 °C en onder het dauwpunt van de lucht zit. Daarom ontdooit een warmtepomp het vaakst rond −2 tot +5 °C met vochtige lucht, en minder bij droge vorst. Een ontdooiing haalt warmte uit het cv-water; het deel van de geleverde warmte laat zien wat dat kost.
 
               {% else %}
 
-              *Nog geen meting. De teller begint bij het installeren van deze versie; er is geen terugblik.*
+              *Nog geen meting. De teller kijkt bij de eerste start tot 10 dagen terug in de recorder en telt daarna live verder.*
 
               {% endif %}
             grid_options:

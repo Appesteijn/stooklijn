@@ -622,3 +622,11 @@ omkering even boven de drempel).
   een begin of eind of om de `STATE_EVERY_TICKS` tikken.
 - Luchtvochtigheid: eigen buitensensor (`outdoor_humidity_entity`) gaat voor,
   anders `humidity` van de weer-entity.
+- **Terugblik** (`replay_history`, `merge_before`): bij de eerste start de
+  laatste `BACKFILL_DAYS` uit de ruwe recorderhistorie, nagespeeld op 30 s met
+  dezelfde regels als live. Niet uit de langetermijnstatistiek: een
+  ontdooiing duurt minuten, een uurgemiddelde ziet hem niet. Testhuis 28/29-11
+  nagespeeld: zelfde 49 ontdooiingen en 1,58 kWh als het losse script. De
+  luchtvochtigheid van de weer-entity is een attribuut: die komt uit
+  `get_significant_states(significant_changes_only=False)`, niet uit
+  `state_changes_during_period` (alleen statewissels).

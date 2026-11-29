@@ -195,6 +195,7 @@ class TestSensor:
 
         s = self._sensor({}, {})
         s._tracker = DefrostTracker()
+        s._backfill = None
         s._store = MagicMock()
         s._store.async_save = AsyncMock()
         s._coordinator = MagicMock()
@@ -210,3 +211,103 @@ class TestSensor:
         await s._async_tick()
         assert s.async_write_ha_state.call_count == 1
         s._store.async_save.assert_awaited()
+
+
+class TestTerugblik:
+    def _hist(self):
+        """Twee uur: om :10 een ontdooiing (vlag 6 min, daarna 1 min negatief)."""
+        from custom_components.quatt_stooklijn.defrost import replay_history
+
+        power, flag = [], []
+        for h in range(2):
+            base = T0 + h * 3600
+            power += [(base, 4000.0), (base + 960, -2500.0), (base + 1020, 4000.0)]
+            flag += [(base + 600, True), (base + 960, False)]
+        t_out = [(T0, 1.0)]
+        rh = [(T0, 92.0)]
+        return replay_history(T0, T0 + 2 * 3600, power, [flag], t_out, rh)
+
+    def test_vlag_en_vermogen_samen_een_ontdooiing(self):
+        h = self._hist()
+        assert len(h.events) == 2
+        s = h.summary(T0, T0 + 7200, T0 + 7200)
+        # Per ontdooiing 6 min vlag + 1 min negatief vermogen.
+        assert s["minuten"] == pytest.approx(2 * 7.0, abs=1.0)
+        assert s["warmte_kwh"] == pytest.approx(2 * 2.5 / 60, rel=0.1)
+        assert s["vocht_pct"] == 92 and s["buiten_c"] == 1.0
+
+    def test_onbekend_vermogen(self):
+        from custom_components.quatt_stooklijn.defrost import replay_history
+
+        h = replay_history(T0, T0 + 3600, [(T0, None)], [], [], [])
+        assert h.events == [] and h.summary(T0, T0 + 3600, T0 + 3600)["draaiuren"] == 0
+
+    def test_lopende_ontdooiing_op_het_eind_gesloten(self):
+        from custom_components.quatt_stooklijn.defrost import replay_history
+
+        h = replay_history(T0, T0 + 600, [(T0, -2000.0)], [])
+        assert h.events[-1]["end"] is not None
+
+    def test_samenvoegen_voor_live(self):
+        from custom_components.quatt_stooklijn.defrost import merge_before
+
+        history = self._hist()
+        live = DefrostTracker()
+        _run(live, T0 + 7200, 1800, False, 4000)
+        merge_before(history, live)
+        assert len(live.events) == 2
+        assert live.summary(T0, T0 + 9000, T0 + 9000)["draaiuren"] == pytest.approx(2.5, abs=0.05)
+
+    def test_doorlopende_ontdooiing_telt_een_keer(self):
+        from custom_components.quatt_stooklijn.defrost import merge_before, replay_history
+
+        history = replay_history(T0, T0 + 300, [(T0, -2000.0)], [])
+        live = DefrostTracker()
+        _run(live, T0 + 330, 120, True, -2000)
+        _run(live, T0 + 450, 300, False, 4000)
+        merge_before(history, live)
+        assert len(live.events) == 1
+        assert sum(b["starts"] for b in live.hours.values()) == 1
+
+    def test_overlappend_uur_opgeteld(self):
+        from custom_components.quatt_stooklijn.defrost import merge_before
+
+        history, live = DefrostTracker(), DefrostTracker()
+        _run(history, T0, 1200, False, 4000)
+        _run(live, T0 + 1500, 1200, False, 4000)
+        merge_before(history, live)
+        assert live.hours[int(T0)]["run_s"] == pytest.approx(1170 + 1170, abs=60)
+
+
+class TestHistorieOphalen:
+    def test_reeksen_en_vocht_uit_het_weer(self, monkeypatch):
+        from types import SimpleNamespace
+
+        import homeassistant.components.recorder.history as hist
+
+        from custom_components.quatt_stooklijn.defrost import _fetch_history
+
+        t = datetime.fromtimestamp(T0, timezone.utc)
+
+        def row(state, **attrs):
+            return SimpleNamespace(state=state, last_changed=t, last_updated=t, attributes=attrs)
+
+        data = {
+            "sensor.p": [row("4000"), row("unavailable")],
+            "sensor.t": [row("1.5")],
+            "binary_sensor.f": [row("on"), row("off")],
+            "sensor.rh": [row("unknown")],
+        }
+        monkeypatch.setattr(hist, "state_changes_during_period",
+                            lambda hass, s, e, eid, no_attributes=True: {eid: data.get(eid, [])},
+                            raising=False)
+        monkeypatch.setattr(hist, "get_significant_states",
+                            lambda hass, s, e, ids, significant_changes_only=False:
+                            {ids[0]: [row("rainy", humidity=93)]},
+                            raising=False)
+        out = _fetch_history(None, t, t, "sensor.p", "sensor.t", ["binary_sensor.f"],
+                             "sensor.rh", "weather.home")
+        assert [v for _, v in out["power"]] == [4000.0, None]
+        assert out["t_out"][0][1] == 1.5
+        assert [v for _, v in out["flags"][0]] == [True, False]
+        assert out["rh"][0][1] == 93.0                    # eigen sensor leeg: weer
