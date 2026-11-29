@@ -203,6 +203,7 @@
               "compressor_2_entity": "Compressor frequency HP2 (Hz)",
               "weather_entity": "Weather forecast",
               "pv_power_entity": "Sun sensor: PV power (W or kW)",
+              "outdoor_humidity_entity": "Outdoor humidity (%)",
               "indoor_temp_reference_entities": "Extra room sensors"
             },
             "data_description": {
@@ -221,6 +222,7 @@
               "compressor_2_entity": "Duo only; leave empty on a Solo.",
               "weather_entity": "Outdoor temperature for the coming hours, for the look-ahead and the price shift.",
               "pv_power_entity": "Optional. Measures the sun locally. The orientation of the panels is learned.",
+              "outdoor_humidity_entity": "Optional. For the defrost counter. Empty = the humidity from the weather forecast.",
               "indoor_temp_reference_entities": "Optional. Temperature sensors in the same room as your thermostat, in places without sun and away from radiators, windows and outside doors. They are only used to cut off sun spikes of the thermostat; the setpoint still belongs to your thermostat."
             }
           }
@@ -393,6 +395,9 @@
       },
       "rc_supply_temp_error": {
         "name": "Supply temperature deviation (house model + room)"
+      },
+      "defrosts": {
+        "name": "Defrosts"
       }
     },
     "binary_sensor": {
@@ -403,6 +408,9 @@
     "switch": {
       "sound_level_compensation": {
         "name": "Soundslider control"
+      },
+      "ch_max_water_control": {
+        "name": "Max supply temperature control"
       }
     },
     "text": {

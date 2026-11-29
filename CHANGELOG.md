@@ -11,6 +11,23 @@ commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
   naast OpenQuatt zoals het nu regelt: kWh, graaduren boven en onder het
   setpoint, met de zon die kwam, met de bewaarde verwachting, en zonder zon.
   Attribuut `naspeler.zonplanner` op de modelvergelijking. Stuurt niets.
+- **Schakelaar voor de max. aanvoertemperatuur** (Tweakers 29-11). Nieuwe
+  `switch.quatt_warmteanalyse_max_aanvoertemperatuur_bijsturing`, als de
+  bijsturing in de opties aan staat. Uit = de integratie schrijft niets meer en
+  zet de knop terug op je eigen waarde; stelde je hem intussen zelf in (bijv.
+  50 °C zodat de ketel mag bijspringen), dan blijft die staan. Aan = meteen
+  weer bijsturen. Het sturingseffect telt een uitgezette schakelaar als "uit",
+  en de balanspuntcorrectie leert dan niet.
+- **Ontdooiingen tellen** (Tweakers 29-11). Nieuwe sensor
+  `sensor.quatt_warmteanalyse_ontdooiingen`: het aantal vandaag, en in de
+  attributen per dag de duur, de warmte die de pomp uit het cv-water haalde,
+  het deel van de geleverde warmte, met de gemiddelde
+  buitentemperatuur en luchtvochtigheid. Plus een tabel: ontdooiingen per
+  draaiuur, per buitentemperatuur en luchtvochtigheid. Herkend op de
+  ontdooivlag én een negatief thermisch vermogen (zoals de retourcorrectie).
+  Telt vanaf de installatie; er is geen terugblik. Kaart onder Systeem.
+- **Luchtvochtigheid buiten** als optionele meting (Opties → Metingen). Leeg =
+  de luchtvochtigheid uit de weer-entity.
 
 ## v0.10.7-beta.22 — 2026-11-28
 

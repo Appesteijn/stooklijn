@@ -46,8 +46,10 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .ch_max_water import SWITCH_UNIQUE_SUFFIX as CH_MAX_WATER_SWITCH_SUFFIX
 from .const import (
     CONF_BOILER_HEAT_ENTITY,
+    CONF_CH_MAX_WATER_ENABLED,
     CONF_FLOW_ENTITY,
     CONF_SOUND_LEVEL_ENABLED,
     CONF_SUPPLY_TEMP_ENTITY,
@@ -124,12 +126,76 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up sound level switch from config entry."""
-    if not {**entry.data, **entry.options}.get(CONF_SOUND_LEVEL_ENABLED, False):
-        return
+    """Schakelaars voor de bijsturing die in de opties aan staat."""
+    merged = {**entry.data, **entry.options}
+    entities: list[SwitchEntity] = []
+    if merged.get(CONF_SOUND_LEVEL_ENABLED, False):
+        coordinator: QuattStooklijnCoordinator = hass.data[DOMAIN][entry.entry_id]
+        entities.append(QuattSoundLevelSwitch(hass, coordinator, entry))
+    if merged.get(CONF_CH_MAX_WATER_ENABLED, False):
+        entities.append(QuattChMaxWaterSwitch(hass, entry))
+    if entities:
+        async_add_entities(entities)
 
-    coordinator: QuattStooklijnCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([QuattSoundLevelSwitch(hass, coordinator, entry)])
+
+class QuattChMaxWaterSwitch(SwitchEntity, RestoreEntity):
+    """De bijsturing van de max. aanvoertemperatuur tijdelijk uitzetten.
+
+    Tweakers 29-11-2026: een hybride op 0,8 K tekort, advies 43 °C, en de
+    gebruiker wilde zelf even 50 °C zetten zodat de ketel mocht bijspringen.
+    Tot nu toe kon dat alleen via de opties (herladen), en een handmatig
+    verzette knop werd overschreven zodra het advies de hysterese verschoof.
+
+    Uit = de controller schrijft niets meer en zet de knop terug op de eigen
+    waarde van vóór de bijsturing; heeft de gebruiker hem intussen zelf
+    verzet, dan blijft die waarde staan (``ChMaxWaterController._async_restore``).
+    Aan = de volgende tik stuurt weer bij. De stand overleeft een herstart.
+    De controller leest de stand zelf (``max_water_paused``); deze klasse houdt
+    alleen de stand bij en vraagt om een tik.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ch_max_water_control"
+    _attr_icon = "mdi:thermometer-water"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_{CH_MAX_WATER_SWITCH_SUFFIX}"
+        self._attr_device_info = get_device_info(entry.entry_id)
+        # Vaste entity-id, zoals de geluidsschakelaar: dashboard en automations.
+        self.entity_id = async_generate_entity_id(
+            ENTITY_ID_FORMAT,
+            "quatt_warmteanalyse_max_aanvoertemperatuur_bijsturing",
+            hass=hass,
+        )
+        self._is_on = True
+
+    @property
+    def is_on(self) -> bool:
+        return self._is_on
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last_state = await self.async_get_last_state()
+        if last_state is not None and last_state.state in ("on", "off"):
+            self._is_on = last_state.state == "on"
+
+    async def _async_set(self, on: bool) -> None:
+        self._is_on = on
+        self.async_write_ha_state()
+        controller = self.hass.data.get(DOMAIN, {}).get(
+            f"{self._entry.entry_id}_ch_max_water"
+        )
+        if controller is not None:
+            # Los van de service-aanroep: schrijven naar de CiC kan tot 30 s
+            # duren, en de schakelaar hoort meteen om te gaan.
+            self.hass.async_create_task(controller.async_tick_now())
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._async_set(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._async_set(False)
 
 
 class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):

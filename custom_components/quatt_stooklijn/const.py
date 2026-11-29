@@ -334,6 +334,9 @@ DEFAULT_COMFORT_FLOOR_TEMP = 19.0  # °C
 # 2R2C (14–20 % minder fout op 12 uur vooruit). Bewust een nieuwe sleutel: de
 # vervallen ``CONF_SOLAR_ENTITY`` kan in oude entries nog iets anders bevatten.
 CONF_PV_POWER_ENTITY = "pv_power_entity"
+#: Optioneel: een eigen buitensensor voor de luchtvochtigheid (%), voor de
+#: ontdooiteller. Leeg = het attribuut ``humidity`` van de weer-entity.
+CONF_OUTDOOR_HUMIDITY_ENTITY = "outdoor_humidity_entity"
 # Panelen: geleerd uit een jaar PV-uurstatistiek (gemeten huis: 180°, gelijk
 # aan de omvormer). De raamrichting (optie ``window_azimuth``, beta.18–19) is er
 # in beta.20 weer uit, met de zon op de ramen: zie CLAUDE.md. Een oude waarde

@@ -600,3 +600,25 @@ planner levert de feedforward (vermogen van het uur) en het doel van de band
   liep 1,7 K boven het setpoint, zonder dat er iets crashte.
 - Het huis en de planner zijn hetzelfde goedgekeurde 2R2C met de echte
   toestand: een bovengrens. Een planner met g × 1,5 ging het eerst te koud.
+
+## Ontdooiingen tellen per draaiuur, niet per dag
+
+`defrost.py` (Tweakers 29-11-2026). Herkennen zoals `ReturnHold`: een vlag van
+Quatt of OpenQuatt óf thermisch vermogen onder `DEFROST_POWER_W`; een duo dat
+tegelijk ontdooit telt als één. Twee periodes met minder dan `MERGE_GAP_S`
+ertussen zijn één ontdooiing (de vlag valt kort uit, het vermogen gaat rond de
+omkering even boven de drempel).
+
+- **Per draaiuur vergelijken.** Bij kou draait de pomp meer uren en ontdooit
+  hij dus vaker per dag, ook als het per draaiuur niet erger wordt. De tabel
+  per buitentemperatuur en luchtvochtigheid deelt daarom door draaiuren
+  (> `RUNNING_W`, een ontdooiing telt mee), en een uur doet pas mee bij een
+  half uur draaien.
+- **Gaten niet invullen.** Langer dan `SAMPLE_MAX_GAP_S` tussen twee monsters
+  (herstart, bron weg) telt niet; een ontdooiing die openstond sluit op het
+  laatste monster, ook na een herstart.
+- **De recorder krijgt alleen het aantal.** De attributen zijn groot en
+  veranderen elke meting: `_unrecorded_attributes`, en de state alleen bij
+  een begin of eind of om de `STATE_EVERY_TICKS` tikken.
+- Luchtvochtigheid: eigen buitensensor (`outdoor_humidity_entity`) gaat voor,
+  anders `humidity` van de weer-entity.

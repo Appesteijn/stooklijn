@@ -40,6 +40,7 @@ from .const import (
     CONF_CH_MAX_WATER_MARGIN,
     CONF_COMFORT_FLOOR_TEMP,
     CONF_PV_POWER_ENTITY,
+    CONF_OUTDOOR_HUMIDITY_ENTITY,
     CONF_THROTTLE_ENTITY,
     CONF_PRICE_MODE,
     CONF_PRICE_NORMAL,
@@ -231,6 +232,7 @@ OPTION_SECTIONS: dict[str, tuple[str, ...]] = {
         CONF_COMPRESSOR_2_ENTITY,
         CONF_WEATHER_ENTITY,
         CONF_PV_POWER_ENTITY,
+        CONF_OUTDOOR_HUMIDITY_ENTITY,
     ),
 }
 
@@ -821,6 +823,12 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
                     # (Tweakers 22-11-2026). Wordt toch een energiesensor
                     # ingesteld, dan negeert de integratie hem (_is_energy_unit).
                     ): _entity("sensor", device_class="power"),
+                    # Luchtvochtigheid buiten, voor de ontdooiteller. Leeg = het
+                    # attribuut humidity van de weer-entity.
+                    _prefill(
+                        CONF_OUTDOOR_HUMIDITY_ENTITY,
+                        _existing(data.get(CONF_OUTDOOR_HUMIDITY_ENTITY)),
+                    ): _entity("sensor", device_class="humidity"),
                     # Optioneel: entity die aangeeft dat een externe regelaar de
                     # WP knijpt (cap < 20) — tariefsturing, dynamisch contract, eigen
                     # script. Die periodes worden uitgesloten van de COP- en

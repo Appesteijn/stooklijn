@@ -2571,10 +2571,20 @@ views:
               - unavailable
               - unknown
         cards:
+          - type: tile
+            entity: switch.quatt_warmteanalyse_max_aanvoertemperatuur_bijsturing
+            name: Bijsturing
+            icon: mdi:thermometer-water
           - type: markdown
             title: Max. aanvoertemperatuur
             content: >
               {% set s = 'sensor.quatt_warmteanalyse_max_aanvoertemperatuur_instelling' %}
+
+              {% if is_state('switch.quatt_warmteanalyse_max_aanvoertemperatuur_bijsturing', 'off') %}
+
+              > **Tijdelijk uit.** De integratie schrijft niets en heeft de knop teruggezet op je eigen waarde (of laat staan wat je zelf instelde). Zet de schakelaar aan om weer bij te sturen.
+
+              {% endif %}
 
               {% set setpoint = states('sensor.quatt_warmteanalyse_thermostaat_setpoint') | float(none) %}
 
@@ -2804,6 +2814,84 @@ views:
                 yaxis_id: temp
                 color: "#78909C"
                 stroke_width: 2
+            grid_options:
+              columns: full
+              rows: auto
+
+      # ── Ontdooiingen, met buitentemperatuur en luchtvochtigheid ──
+      # Tweakers 29-11-2026. Per draaiuur, want bij kou draait de pomp meer
+      # uren en ontdooit hij daardoor vaker; zie defrost.py.
+      - type: grid
+        column_span: 2
+        cards:
+          - type: markdown
+            title: Ontdooiingen
+            content: >
+              {% set s = 'sensor.quatt_warmteanalyse_ontdooiingen' %}
+
+              {% set nu = states(s) | int(none) %}
+
+              {% if nu is not none %}
+
+              {% set v = state_attr(s, 'vandaag') or {} %}
+
+              {% set w = state_attr(s, 'laatste_7_dagen') or {} %}
+
+              {% set l = state_attr(s, 'laatste') %}
+
+              {% set weer = state_attr(s, 'nu') or {} %}
+
+              ### {{ nu }} {{ 'ontdooiing' if nu == 1 else 'ontdooiingen' }} vandaag
+
+              | | Vandaag | 7 dagen |
+
+              |:--|--:|--:|
+
+              | Ontdooiingen | **{{ v.aantal }}** | {{ w.aantal }} |
+
+              | Per draaiuur | {{ v.per_draaiuur if v.per_draaiuur is not none else '—' }} | {{ w.per_draaiuur if w.per_draaiuur is not none else '—' }} |
+
+              | Duur (van vlag tot herstel) | {{ v.minuten | round(0) | int }} min | {{ w.minuten | round(0) | int }} min |
+
+              | Warmte uit het cv-water | {{ v.warmte_kwh }} kWh | {{ w.warmte_kwh }} kWh |
+
+              | Deel van de geleverde warmte | {{ (v.warmte_pct ~ ' %') if v.warmte_pct is not none else '—' }} | {{ (w.warmte_pct ~ ' %') if w.warmte_pct is not none else '—' }} |
+
+              | Buiten gemiddeld | {{ (v.buiten_c ~ ' °C') if v.buiten_c is not none else '—' }} | {{ (w.buiten_c ~ ' °C') if w.buiten_c is not none else '—' }} |
+
+              | Luchtvochtigheid gemiddeld | {{ (v.vocht_pct ~ ' %') if v.vocht_pct is not none else '—' }} | {{ (w.vocht_pct ~ ' %') if w.vocht_pct is not none else '—' }} |
+
+              Nu buiten {{ weer.buiten_c if weer.buiten_c is not none else '?' }} °C, luchtvochtigheid {{ weer.vocht_pct if weer.vocht_pct is not none else '?' }} %{% if weer.dauwpunt_c is not none %}, dauwpunt {{ weer.dauwpunt_c }} °C{% endif %}.{% if l %} Laatste ontdooiing om {{ l.start[11:16] }}, {{ l.minuten }} min{% if l.bezig %} (bezig){% endif %}.{% endif %}{% if not weer.vochtbron %} *Geen luchtvochtigheid: kies een buitensensor of een weer-entity met luchtvochtigheid (Opties → Metingen).*{% endif %}
+
+              {% set t = state_attr(s, 'per_buiten_en_vocht') or [] %}
+
+              {% if t %}
+
+              **Ontdooiingen per draaiuur**, per buitentemperatuur en luchtvochtigheid:
+
+              | Buiten (°C) | Luchtvochtigheid (%) | Per draaiuur | Draaiuren |
+
+              |:--|:--|--:|--:|
+
+              {% for r in t -%}
+
+              | {{ r.buiten }} | {{ r.vocht }} | {{ r.per_draaiuur }} | {{ r.draaiuren }} |
+
+              {% endfor %}
+
+              {% else %}
+
+              *Per buitentemperatuur en luchtvochtigheid: nog te weinig draaiuren (een vak verschijnt vanaf 5 draaiuren).*
+
+              {% endif %}
+
+              > Rijp ontstaat als de buitenunit onder 0 °C en onder het dauwpunt van de lucht zit. Daarom ontdooit een warmtepomp het vaakst rond −2 tot +5 °C met vochtige lucht, en minder bij droge vorst. Een ontdooiing haalt warmte uit het cv-water; het deel van de geleverde warmte laat zien wat dat kost.
+
+              {% else %}
+
+              *Nog geen meting. De teller begint bij het installeren van deze versie; er is geen terugblik.*
+
+              {% endif %}
             grid_options:
               columns: full
               rows: auto

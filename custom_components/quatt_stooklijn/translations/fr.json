@@ -203,6 +203,7 @@
               "compressor_2_entity": "Fréquence du compresseur PAC2 (Hz)",
               "weather_entity": "Prévisions météo",
               "pv_power_entity": "Capteur solaire : puissance PV (W ou kW)",
+              "outdoor_humidity_entity": "Humidité extérieure (%)",
               "indoor_temp_reference_entities": "Capteurs de pièce supplémentaires"
             },
             "data_description": {
@@ -221,6 +222,7 @@
               "compressor_2_entity": "Duo uniquement ; laisser vide sur un Solo.",
               "weather_entity": "La température extérieure des heures à venir, pour la prévision et le décalage tarifaire.",
               "pv_power_entity": "Facultatif. Mesure le soleil localement. L'orientation des panneaux est apprise.",
+              "outdoor_humidity_entity": "Facultatif. Pour le compteur de dégivrages. Vide = l'humidité de la prévision météo.",
               "indoor_temp_reference_entities": "Facultatif. Des capteurs de température dans la même pièce que votre thermostat, à des endroits sans soleil, loin des radiateurs, fenêtres et portes extérieures. Ils servent uniquement à écrêter les pics de soleil du thermostat ; la consigne reste celle de votre thermostat."
             }
           }
@@ -393,6 +395,9 @@
       },
       "rc_supply_temp_error": {
         "name": "Écart température de départ (modèle de maison + pièce)"
+      },
+      "defrosts": {
+        "name": "Dégivrages"
       }
     },
     "binary_sensor": {
@@ -403,6 +408,9 @@
     "switch": {
       "sound_level_compensation": {
         "name": "Pilotage du soundslider"
+      },
+      "ch_max_water_control": {
+        "name": "Pilotage de la température de départ max."
       }
     },
     "text": {

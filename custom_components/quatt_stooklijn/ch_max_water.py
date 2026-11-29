@@ -76,6 +76,34 @@ RESTORE_TIMEOUT_S = 10.0
 WRITE_TIMEOUT_S = 30.0
 
 
+#: Unique-id-achtervoegsel van de schakelaar waarmee de gebruiker de bijsturing
+#: tijdelijk uitzet (switch.py). De controller kijkt er zelf naar, elke tik:
+#: hij wordt pas na de platforms gemaakt, dus de schakelaar kan hem bij het
+#: opstarten nog niet vinden.
+SWITCH_UNIQUE_SUFFIX = "ch_max_water_control"
+
+
+def max_water_paused(hass: HomeAssistant, entry_id: str | None) -> bool:
+    """Staat de schakelaar uit? Een schakelaar die (nog) niet bestaat of geen
+    stand heeft, telt als aan: de optie zelf zegt dan wat er gebeurt."""
+    from homeassistant.helpers import entity_registry as er
+
+    if not entry_id:
+        return False
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "switch", DOMAIN, f"{entry_id}_{SWITCH_UNIQUE_SUFFIX}"
+    )
+    state = hass.states.get(entity_id) if entity_id else None
+    return state is not None and state.state == "off"
+
+
+def max_water_active(hass: HomeAssistant, entry_id: str | None) -> bool:
+    """Stuurt deze integratie het waterplafond nu bij: optie aan én schakelaar
+    niet uit."""
+    controller = hass.data.get(DOMAIN, {}).get(f"{entry_id}_ch_max_water")
+    return controller is not None and not max_water_paused(hass, entry_id)
+
+
 def storage_key(entry_id: str | None) -> str:
     return f"{DOMAIN}.ch_max_water_{entry_id or 'default'}"
 
@@ -245,7 +273,19 @@ class ChMaxWaterController:
                 return
             await self._async_tick_locked()
 
+    async def async_tick_now(self) -> None:
+        """Meteen een tik, niet pas na het interval: na het omzetten van de
+        schakelaar moet de knop direct terug (uit) of bijgestuurd (aan)."""
+        await self._async_tick(None)
+
     async def _async_tick_locked(self) -> None:
+        if max_water_paused(self._hass, self._entry_id):
+            # Tijdelijk uit (schakelaar). Elke knop krijgt zijn eigen waarde
+            # terug, en een waarde die de gebruiker intussen zelf instelde
+            # blijft staan (zie _async_restore). Herhalen kost niets: zonder
+            # bewaarde waarde doet het herstel niets.
+            await self._async_restore("bijsturing tijdelijk uit (schakelaar)")
+            return
         if self._demand_link_active():
             # Twee routes naar dezelfde grootheid, en ze sluiten elkaar uit.
             # Loopt de warmtevraag rechtstreeks naar Power House, dan is het

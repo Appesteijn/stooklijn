@@ -553,6 +553,9 @@ async def async_setup_entry(
     )
     starts_sensor = QuattCompressorStartsSensor(hass, entry)
     entities.append(starts_sensor)
+    # Ontdooiingen per dag en per weer (Tweakers 29-11-2026).
+    from .defrost import QuattDefrostSensor
+    entities.append(QuattDefrostSensor(hass, coordinator, entry))
     entities.append(QuattSourceOverviewSensor(hass, entry, registry))
     # Wat de knoppen opleveren, per instelling: comfort, verbruik, starts, gas.
     # Altijd aan, ook zonder knop: "alles uit" is de referentie.
@@ -4444,10 +4447,9 @@ class QuattAdviceSensor(
             self.hass, cfg, CONF_CH_MAX_WATER_ENTITY, ROLE_CH_MAX_WATER
         )
         setting = get_float_state(self.hass, entity_id) if entity_id else None
-        auto = (
-            self.hass.data.get(DOMAIN, {}).get(f"{self._entry.entry_id}_ch_max_water")
-            is not None
-        )
+        from .ch_max_water import max_water_active
+
+        auto = max_water_active(self.hass, self._entry.entry_id)
         return setting, auto
 
     def _advice(self) -> dict[str, Any] | None:

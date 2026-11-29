@@ -46,7 +46,7 @@ from .analysis.steering_effect import (
     state_name,
     summarize,
 )
-from .ch_max_water import heat_demand_entity
+from .ch_max_water import heat_demand_entity, max_water_paused
 from .const import (
     SOURCE_NAMES,
     CONF_CH_MAX_WATER_ENABLED,
@@ -285,6 +285,10 @@ class QuattSteeringEffectSensor(SensorEntity):
             return "uit", None
         ctrl = self.hass.data.get(DOMAIN, {}).get(f"{self._entry.entry_id}_ch_max_water")
         if ctrl is None:
+            return "uit", None
+        if max_water_paused(self.hass, self._entry.entry_id):
+            # Tijdelijk uit met de schakelaar: telt als "uit", ook voor
+            # BalanceBias (die leert alleen als het advies het plafond stuurt).
             return "uit", None
         if demand:
             # De controller treedt dan terug (zie ChMaxWaterController._async_tick).

@@ -203,6 +203,7 @@
               "compressor_2_entity": "Compressorfrequentie WP2 (Hz)",
               "weather_entity": "Weersverwachting",
               "pv_power_entity": "Zonnesensor: PV-vermogen (W of kW)",
+              "outdoor_humidity_entity": "Luchtvochtigheid buiten (%)",
               "indoor_temp_reference_entities": "Extra kamersensoren"
             },
             "data_description": {
@@ -221,6 +222,7 @@
               "compressor_2_entity": "Alleen bij een Duo; leeg laten op een Solo.",
               "weather_entity": "De buitentemperatuur van de komende uren, voor de vooruitblik en de prijsverschuiving.",
               "pv_power_entity": "Optioneel. Meet de zon lokaal. De richting van de panelen wordt geleerd.",
+              "outdoor_humidity_entity": "Optioneel. Voor de ontdooiteller. Leeg = de luchtvochtigheid uit de weersverwachting.",
               "indoor_temp_reference_entities": "Optioneel. Temperatuursensoren in dezelfde kamer als je thermostaat, op plekken zonder zon en niet bij een radiator, raam of buitendeur. Ze worden alleen gebruikt om zonpieken van de thermostaat af te kappen; het setpoint blijft bij je thermostaat horen."
             }
           }
@@ -393,6 +395,9 @@
       },
       "rc_supply_temp_error": {
         "name": "Afwijking aanvoertemperatuur (huismodel + kamer)"
+      },
+      "defrosts": {
+        "name": "Ontdooiingen"
       }
     },
     "binary_sensor": {
@@ -403,6 +408,9 @@
     "switch": {
       "sound_level_compensation": {
         "name": "Soundslider-sturing"
+      },
+      "ch_max_water_control": {
+        "name": "Sturing max. aanvoertemperatuur"
       }
     },
     "text": {
