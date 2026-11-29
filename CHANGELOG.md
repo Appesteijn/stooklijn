@@ -3,7 +3,7 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## Nog niet uitgebracht
+## v0.10.7-beta.23 — 2026-11-29
 
 - **Zonplanner in de naspeler** (tweede stap naar sturen met de zon). Zodra
   het huismodel (2R2C) goedgekeurd is, rekent de naspeler ook na wat een
