@@ -265,12 +265,18 @@ def summarize(records: list[dict]) -> dict[str, dict]:
 PAUSED = "gepauzeerd"
 #: Op de 1R1C-bron gezet terwijl het huismodel nog niet online is.
 FALLBACK_1R1C = "1r1c_terugval"
+#: Eigen maximum terug bij een aanhoudend tekort, zodat een hybride de ketel laat
+#: bijspringen (opt-in; zie ChMaxWaterController._boiler_assist). Een eigen
+#: stand: zulke uren vertekenen anders de vergelijking per bron, en
+#: BalanceBias leert er niet van (die leert alleen op "mpc").
+BOILER_ASSIST = "ketelhulp"
 
 #: De stand van een knop als getal, voor het meetlogboek (kolommen
 #: ``max_water`` en ``sound`` in ``highres_log``). Alleen toevoegen, nooit
 #: hernummeren: het logboek bewaart de getallen, niet de woorden.
 KNOB_CODES = {
     "uit": 0, "stooklijn": 1, "mpc": 2, "1r1c": 3, FALLBACK_1R1C: 4, PAUSED: 5,
+    BOILER_ASSIST: 6,
 }
 
 #: Stand van een knop → woord voor de gebruiker. De bronnen komen uit
@@ -283,6 +289,7 @@ _STATE_NAMES = {
     # huismodel niet vertekenen.
     FALLBACK_1R1C: f"{SOURCE_NAMES['1r1c']}, leert nog",
     PAUSED: "gepauzeerd (warmtevraag stuurt)",
+    BOILER_ASSIST: "eigen maximum, ketel mag bijspringen",
 }
 
 _KEY_RE = re.compile(r"^max_water=([^;]*);sound=([^;]*);demand=([01])$")

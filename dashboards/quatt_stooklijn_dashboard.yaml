@@ -2586,6 +2586,12 @@ views:
 
               {% endif %}
 
+              {% set kh = state_attr(s, 'ketelhulp') %}{% if kh and kh.actief %}
+
+              > **Ketel mag bijspringen.** De kamer lag al twee uur meer dan {{ kh.drempel_k }} K onder het setpoint, dus de knop staat op je eigen waarde{% if kh.sinds %} (sinds {{ as_timestamp(kh.sinds) | timestamp_custom('%H:%M') }}){% endif %}. Het plafond komt terug als het tekort onder {{ (kh.drempel_k / 2) | round(2) }} K zakt, na minstens een uur.
+
+              {% endif %}
+
               {% set setpoint = states('sensor.quatt_warmteanalyse_thermostaat_setpoint') | float(none) %}
 
               {% set limiet = state_attr(s, 'limit_c') | float(none) %}

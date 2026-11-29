@@ -91,6 +91,7 @@
               "ch_max_water_enabled": "Aan",
               "ch_max_water_source": "Welke bron stuurt",
               "ch_max_water_margin": "Marge boven het advies (°C)",
+              "ch_max_water_boiler_assist_k": "Ketel laten bijspringen bij een tekort van (K)",
               "ch_max_water_entity": "Instelling in je Quatt",
               "ch_max_water_hysteresis": "Minimale wijziging (°C)",
               "ch_max_water_interval": "Schrijfinterval (minuten)"
@@ -99,6 +100,7 @@
               "ch_max_water_enabled": "Schrijft de maximale aanvoertemperatuur naar je Quatt. Uit = de integratie schrijft niets.",
               "ch_max_water_source": "Begin met Buitentemperatuur + kamer. Kies Buitentemperatuur als de kamertemperatuur of het setpoint niet betrouwbaar gemeten wordt. Huismodel + kamer is om te meten of het lerende model beter stuurt; het past niet bij vloerverwarming met een bijspringende ketel. Wat op jouw huis het beste werkt, laat de kaart Sturingseffect zien na een paar weken per instelling.",
               "ch_max_water_margin": "De warmtepomp moduleert al terug vóór de maximale aanvoertemperatuur. Zonder marge levert hij te weinig en kan de kamer niet bijtrekken. Standaard 2 °C.",
+              "ch_max_water_boiler_assist_k": "Alleen voor een hybride. Ligt de kamer twee uur lang meer dan zoveel graden onder het setpoint, dan komt je eigen maximale aanvoertemperatuur terug en mag de CiC de ketel laten bijspringen. Sneller warm, maar meer gas. 0 = uit (standaard).",
               "ch_max_water_entity": "De entiteit voor de maximale aanvoertemperatuur. Leeg = automatisch: de CiC, of OpenQuatt als die de buitenunits regelt.",
               "ch_max_water_hysteresis": "Pas schrijven als de nieuwe waarde zoveel afwijkt van de vorige. Voorkomt dat de instelling bij elke kleine schommeling verandert.",
               "ch_max_water_interval": "Hoe vaak de maximale aanvoertemperatuur wordt bijgewerkt."

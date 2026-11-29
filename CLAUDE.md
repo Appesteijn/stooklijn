@@ -313,7 +313,32 @@ koudste meting wordt hij lineair doorgetrokken. Tweakers 24-11-2026: helling
 Daarom `min(totaal, max(capaciteit, stationair + 10·U·1 K))`: nooit onder het
 warmteverlies plus de inhaalterm van de eerste kelvin tekort
 (`CAPACITY_FREE_CATCHUP_K`). Kan de pomp het echt niet halen, dan levert hij
-wat hij kan en kost een hoger advies niets.
+wat hij kan en kost een hoger advies bij een all-electric niets.
+
+**Bij een hybride kost een hoger plafond wél iets.** De CiC laat de ketel
+bijspringen als de aanvoer ver genoeg onder de max. aanvoertemperatuur blijft;
+het plafond is daar ook een gasrem. Tweakers 29-11-2026 (verguldebarman): vraag
+7,5 kW (4,6 verlies + 2,9 inhalen), pomp vol op ~5,9 kW ≈ capaciteit, aanvoer
+43,6 tegen plafond 48. Dat gat (4,4 K) bleef onder de keteldrempel; met 50 met
+de hand (6,4 K) sprong de ketel bij. Het advies klopte; alleen wil de een
+sneller warm en de ander minder gas (ketelwarmte ~15 ct/kWh, uit de pomp ~9).
+
+Daarom **niet** automatisch "geen plafond als de vraag boven de capaciteit
+ligt". Dat leunt op de vriescurve, juist het getal hierboven dat onbetrouwbaar
+is, en bij een hybride leert die van uren met ketelhulp een nog lagere
+capaciteit: een lus die steeds vaker gas laat branden. De vraag bevat bovendien
+de inhaalterm, en die schiet na elke nachtverlaging boven de capaciteit; de
+ketel zou dan elke koude ochtend bijspringen. Wel gebouwd:
+
+- de schakelaar `switch.quatt_warmteanalyse_max_aanvoertemperatuur_bijsturing`
+  (met de hand uit = eigen waarde terug);
+- de opt-in `ch_max_water_boiler_assist_k` (standaard 0 = uit): ligt de kamer
+  al twee uur meer dan zoveel kelvin onder het setpoint, dan krijgt de knop
+  zijn eigen waarde terug (`ChMaxWaterController._boiler_assist`). Op gemeten
+  kamer en thermostaatsetpoint, nooit op de terugvalwaarde en nooit op de
+  capaciteit. Eigen maximum tot het tekort onder de helft van de drempel zakt
+  en minstens een uur, tegen pendelen. Het sturingseffect telt die uren als eigen stand
+  (`ketelhulp`), dus BalanceBias leert er niet van.
 
 Tot 25-11-2026 was de ondergrens alleen het verlies. Tweakers (Duo, kamer
 0,9 K onder setpoint, vriescurve onder het verlies): de hele inhaalterm viel

@@ -429,6 +429,7 @@ CONF_CH_MAX_WATER_SOURCE = "ch_max_water_source"
 CONF_CH_MAX_WATER_HYSTERESIS = "ch_max_water_hysteresis"
 CONF_CH_MAX_WATER_INTERVAL = "ch_max_water_interval"
 CONF_CH_MAX_WATER_MARGIN = "ch_max_water_margin"
+CONF_CH_MAX_WATER_BOILER_ASSIST_K = "ch_max_water_boiler_assist_k"
 
 # Standaard voor een nieuwe installatie: "Buitentemperatuur + kamer", gelijk
 # aan de soundslider. Een knop die warmte begrenst moet kunnen loslaten als de
@@ -454,6 +455,14 @@ CH_MAX_WATER_ADVICE_TIMEOUT = 3600          # seconden
 # Hoe vaak een openstaand herstel opnieuw geprobeerd wordt als de bijsturing
 # uit staat (bijv. omdat de knop bij het uitschakelen onbereikbaar was).
 CH_MAX_WATER_RESTORE_INTERVAL = 5           # minuten
+# Opt-in voor een hybride (Tweakers 29-11-2026): ligt de kamer al zo lang meer
+# dan deze drempel onder het setpoint, dan komt het eigen maximum terug en mag de CiC
+# de ketel laten bijspringen. 0 = uit. Op meting, niet op de geschatte
+# capaciteit; zie ChMaxWaterController._boiler_assist.
+DEFAULT_CH_MAX_WATER_BOILER_ASSIST_K = 0.0  # K, 0 = uit
+CH_MAX_WATER_BOILER_ASSIST_MAX_K = 3.0      # K
+CH_MAX_WATER_BOILER_ASSIST_AFTER_S = 2 * 3600   # zo lang moet het tekort er al zijn
+CH_MAX_WATER_BOILER_ASSIST_MIN_S = 3600         # zo lang blijft het eigen maximum minstens staan
 
 
 # --- Compressorstarts ------------------------------------------------------

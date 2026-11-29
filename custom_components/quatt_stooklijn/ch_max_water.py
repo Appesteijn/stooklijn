@@ -27,6 +27,16 @@ adviessensor wegviel. Terug naar de eigen waarde, niet naar het maximum van de
 knop: in de Quatt-app stelt de gebruiker zelf een maximum in, en dat moet
 blijven gelden. Heeft iemand de knop intussen zelf verzet, dan blijft die
 waarde staan.
+
+Ketel laten bijspringen (opt-in, sinds 29-11-2026). Bij een hybride is het
+plafond ook een gasrem: de CiC laat de ketel pas bijspringen als de aanvoer ver
+genoeg onder de max. aanvoertemperatuur blijft. Wie dat wil, stelt een drempel
+in: ligt de kamer al ``CH_MAX_WATER_BOILER_ASSIST_AFTER_S`` meer dan die
+drempel onder het setpoint, dan krijgt de knop zijn eigen waarde terug. Zo tot
+het tekort onder de helft van de drempel zakt, en minstens
+``CH_MAX_WATER_BOILER_ASSIST_MIN_S``. Bewust op gemeten kamer en setpoint, niet
+op de geschatte capaciteit (vriescurve): die is wat de pomp ooit leverde, en
+bij een hybride leert hij van uren met ketelhulp een nog lagere capaciteit.
 """
 
 from __future__ import annotations
@@ -44,19 +54,30 @@ import homeassistant.util.dt as dt_util
 from .advice_sources import advice_entity_id, read_advice, valid_source
 from .const import (
     CH_MAX_WATER_ADVICE_TIMEOUT,
+    CH_MAX_WATER_BOILER_ASSIST_AFTER_S,
+    CH_MAX_WATER_BOILER_ASSIST_MAX_K,
+    CH_MAX_WATER_BOILER_ASSIST_MIN_S,
     CH_MAX_WATER_MARGIN_MAX,
     CONF_CH_MAX_WATER_ENTITY,
+    CONF_INDOOR_TEMP_ENTITY,
+    CONF_ROOM_SETPOINT_ENTITY,
+    ROOM_SETPOINT_MAX,
+    ROOM_SETPOINT_MIN,
     DEFAULT_CH_MAX_WATER_MARGIN,
     DEFAULT_CH_MAX_WATER_SOURCE,
     DOMAIN,
 )
 from .discovery import (
     ROLE_CH_MAX_WATER,
+    ROLE_INDOOR_TEMP,
+    ROLE_ROOM_SETPOINT,
     async_entity_has_value,
     async_heat_demand_link,
     async_resolve_setting_entity,
 )
 from .helpers import get_float_state, resolve_own_entity_id
+from .room_temperature import room_value
+from .sources import async_source_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -150,6 +171,7 @@ class ChMaxWaterController:
         store: Store | None = None,
         restore_only: bool = False,
         anchor_config: dict | None = None,
+        boiler_assist_k: float = 0.0,
     ) -> None:
         self._hass = hass
         # Om de adviessensor op unique_id te vinden (advice_sources). Zonder
@@ -171,6 +193,15 @@ class ChMaxWaterController:
         # CiC deze installatie hoort. Zonder dit anker koos de detectie bij twee
         # CiC's in één HA de eerste uit het register, ook die van de buren.
         self._anchor_config = dict(anchor_config or {})
+        # Ketel laten bijspringen bij een tekort van meer dan zoveel kelvin;
+        # 0 = uit. Zie de moduletekst en _boiler_assist.
+        self._assist_k = max(0.0, min(CH_MAX_WATER_BOILER_ASSIST_MAX_K, float(boiler_assist_k or 0.0)))
+        # Sinds wanneer het tekort onafgebroken boven de drempel ligt, en
+        # sinds wanneer het eigen maximum terug is (epoch-seconden). Niet bewaard:
+        # na een herstart begint het wachten opnieuw, hooguit twee uur later.
+        self._deficit_since: float | None = None
+        self._assist_since: float | None = None
+        self._last_deficit: float | None = None
 
         self._last_written: float | None = None
         self._last_written_at: datetime | None = None
@@ -209,6 +240,27 @@ class ChMaxWaterController:
     def margin(self) -> float:
         """Graden boven het advies waarop het plafond komt te liggen."""
         return self._margin
+
+    @property
+    def boiler_assist_k(self) -> float:
+        """Drempel voor ketelhulp in kelvin; 0 = uit."""
+        return self._assist_k
+
+    @property
+    def boiler_assist_active(self) -> bool:
+        """Staat het eigen maximum nu terug zodat de ketel mag bijspringen?"""
+        return self._assist_since is not None
+
+    @property
+    def boiler_assist_since(self) -> datetime | None:
+        if self._assist_since is None:
+            return None
+        return dt_util.utc_from_timestamp(self._assist_since)
+
+    @property
+    def last_deficit(self) -> float | None:
+        """Tekort (setpoint − kamer) bij de laatste tik, of None."""
+        return self._last_deficit
 
     @property
     def last_written(self) -> float | None:
@@ -304,6 +356,13 @@ class ChMaxWaterController:
             return
         self._demand_link_logged = False
 
+        if self._boiler_assist(dt_util.utcnow().timestamp()):
+            await self._async_restore(
+                f"ketel mag bijspringen: kamer al {CH_MAX_WATER_BOILER_ASSIST_AFTER_S // 3600} uur "
+                f"meer dan {self._assist_k:.1f} K onder het setpoint"
+            )
+            return
+
         recommended = self._read_recommended()
         if recommended is None:
             missing = (dt_util.utcnow() - self._advice_seen_at).total_seconds()
@@ -361,6 +420,74 @@ class ChMaxWaterController:
         if not async_entity_has_value(self._hass, entity_id):
             return False
         return async_heat_demand_link(self._hass, entity_id).active
+
+    def _deficit(self) -> float | None:
+        """Setpoint − kamer, of None als een van beide ontbreekt.
+
+        Alleen het setpoint van de thermostaat telt, niet de terugvalwaarde uit
+        de opties: op een aanname over het huis gaat er geen gas branden.
+        """
+        cfg = self._anchor_config
+        setpoint_entity = async_source_entity(
+            self._hass, self._entry_id, ROLE_ROOM_SETPOINT,
+            config=cfg, conf_key=CONF_ROOM_SETPOINT_ENTITY,
+        )
+        setpoint = get_float_state(self._hass, setpoint_entity) if setpoint_entity else None
+        if setpoint is None or not ROOM_SETPOINT_MIN <= setpoint <= ROOM_SETPOINT_MAX:
+            return None
+        indoor_entity = async_source_entity(
+            self._hass, self._entry_id, ROLE_INDOOR_TEMP,
+            config=cfg, conf_key=CONF_INDOOR_TEMP_ENTITY,
+        )
+        room = room_value(self._hass, self._entry_id, indoor_entity) if self._entry_id else (
+            get_float_state(self._hass, indoor_entity) if indoor_entity else None
+        )
+        if room is None:
+            return None
+        return setpoint - room
+
+    def _boiler_assist(self, now: float) -> bool:
+        """Moet het eigen maximum terug zodat de ketel mag bijspringen?
+
+        Ja als het tekort al ``CH_MAX_WATER_BOILER_ASSIST_AFTER_S`` boven de
+        drempel ligt. Daarmee vallen de korte tekorten af: een nachtverlaging
+        of een ontdooiing haalt de pomp zelf in, en daarvoor hoort er geen gas
+        te branden. Vast tot het tekort onder de helft van de drempel zakt en
+        minstens ``CH_MAX_WATER_BOILER_ASSIST_MIN_S``: zonder die hysterese
+        wisselt het plafond rond de drempel elke tik, met telkens een
+        schrijfactie en misschien een korte ketelbeurt.
+        """
+        if self._assist_k <= 0:
+            self._deficit_since = self._assist_since = self._last_deficit = None
+            return False
+        deficit = self._deficit()
+        self._last_deficit = deficit
+        if self._assist_since is not None:
+            held = now - self._assist_since
+            recovered = deficit is None or deficit < self._assist_k / 2
+            if recovered and held >= CH_MAX_WATER_BOILER_ASSIST_MIN_S:
+                _LOGGER.info(
+                    "ChMaxWater: ketelhulp voorbij na %.0f min (tekort %s), plafond weer bijgestuurd",
+                    held / 60, "onbekend" if deficit is None else f"{deficit:.2f} K",
+                )
+                self._assist_since = None
+                self._deficit_since = None
+                return False
+            return True
+        if deficit is None or deficit <= self._assist_k:
+            self._deficit_since = None
+            return False
+        if self._deficit_since is None:
+            self._deficit_since = now
+        if now - self._deficit_since < CH_MAX_WATER_BOILER_ASSIST_AFTER_S:
+            return False
+        _LOGGER.info(
+            "ChMaxWater: kamer %.2f K onder het setpoint, al %.0f min boven de "
+            "drempel van %.1f K; eigen maximum terug, de ketel mag bijspringen",
+            deficit, (now - self._deficit_since) / 60, self._assist_k,
+        )
+        self._assist_since = now
+        return True
 
     def _read_recommended(self) -> float | None:
         """Lees de aanbevolen aanvoertemperatuur van de gekozen bron."""

@@ -5956,6 +5956,22 @@ class QuattChMaxWaterSensor(SensorEntity, RestoreEntity):
                 get_float_state(self.hass, limit_entity) if limit_entity else None
             ),
             "interval_minutes": int(ctrl._interval.total_seconds() // 60),
+            # Ketel laten bijspringen (opt-in); None als die uit staat.
+            "ketelhulp": self._boiler_assist(ctrl),
+        }
+
+    @staticmethod
+    def _boiler_assist(ctrl) -> dict | None:
+        k = getattr(ctrl, "boiler_assist_k", 0.0) or 0.0
+        if k <= 0:
+            return None
+        since = ctrl.boiler_assist_since
+        deficit = ctrl.last_deficit
+        return {
+            "drempel_k": round(k, 1),
+            "actief": ctrl.boiler_assist_active,
+            "sinds": since.isoformat() if since else None,
+            "tekort_k": round(deficit, 2) if deficit is not None else None,
         }
 
 

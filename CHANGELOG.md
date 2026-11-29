@@ -27,6 +27,14 @@ commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
   ontdooivlag én een negatief thermisch vermogen (zoals de retourcorrectie).
   Bij de eerste start kijkt hij tot 10 dagen terug in de recorder (zover
   die de ruwe historie bewaart); daarna telt hij live. Kaart onder Systeem.
+- **Ketel laten bijspringen** (opt-in voor een hybride, Tweakers 29-11).
+  Nieuwe optie onder Max. aanvoertemperatuur: "Ketel laten bijspringen bij een
+  tekort van (K)", standaard 0 = uit. Ligt de kamer twee uur lang meer dan die
+  drempel onder het setpoint, dan zet de integratie de knop terug op je eigen
+  waarde, zodat de CiC de ketel kan laten bijspringen. Het plafond komt terug
+  als het tekort onder de helft van de drempel zakt, na minstens een uur.
+  Sneller warm, maar meer gas; daarom alleen als je het zelf aanzet. Zichtbaar
+  in de kaart Max. aanvoertemperatuur en als eigen stand in het sturingseffect.
 - **Luchtvochtigheid buiten** als optionele meting (Opties → Metingen). Leeg =
   de luchtvochtigheid uit de weer-entity.
 

@@ -29,6 +29,7 @@ from homeassistant.util import dt as dt_util
 
 from .advice_sources import is_fallback, valid_source
 from .analysis.steering_effect import (
+    BOILER_ASSIST,
     CEILING_TOLERANCE_K,
     COLD_K,
     DEFAULT_BASE_TEMP,
@@ -295,6 +296,10 @@ class QuattSteeringEffectSensor(SensorEntity):
             return PAUSED, None
         limit_entity = ctrl.target_entity or ctrl._resolve_number_entity()
         ceiling = get_float_state(self.hass, limit_entity) if limit_entity else None
+        if getattr(ctrl, "boiler_assist_active", False):
+            # Eigen maximum terug voor ketelhulp: de eigen waarde van de gebruiker staat
+            # erop, dus wel meten wat er staat, maar als eigen stand.
+            return BOILER_ASSIST, ceiling
         return self._effective(ctrl._source), ceiling
 
     def _sound_state(self, cfg: dict) -> str:

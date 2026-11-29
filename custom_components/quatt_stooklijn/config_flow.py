@@ -38,6 +38,7 @@ from .const import (
     CONF_CH_MAX_WATER_HYSTERESIS,
     CONF_CH_MAX_WATER_INTERVAL,
     CONF_CH_MAX_WATER_MARGIN,
+    CONF_CH_MAX_WATER_BOILER_ASSIST_K,
     CONF_COMFORT_FLOOR_TEMP,
     CONF_PV_POWER_ENTITY,
     CONF_OUTDOOR_HUMIDITY_ENTITY,
@@ -87,6 +88,8 @@ from .const import (
     DEFAULT_CH_MAX_WATER_INTERVAL,
     DEFAULT_CH_MAX_WATER_MARGIN,
     CH_MAX_WATER_MARGIN_MAX,
+    CH_MAX_WATER_BOILER_ASSIST_MAX_K,
+    DEFAULT_CH_MAX_WATER_BOILER_ASSIST_K,
     DEFAULT_COMFORT_FLOOR_TEMP,
     DEFAULT_THROTTLE_ENTITY,
     DEFAULT_GAS_CALORIFIC_VALUE,
@@ -177,6 +180,7 @@ OPTION_SECTIONS: dict[str, tuple[str, ...]] = {
         CONF_CH_MAX_WATER_ENABLED,
         CONF_CH_MAX_WATER_SOURCE,
         CONF_CH_MAX_WATER_MARGIN,
+        CONF_CH_MAX_WATER_BOILER_ASSIST_K,
         CONF_CH_MAX_WATER_ENTITY,
         CONF_CH_MAX_WATER_HYSTERESIS,
         CONF_CH_MAX_WATER_INTERVAL,
@@ -798,6 +802,15 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
                         CONF_CH_MAX_WATER_MARGIN,
                         default=data.get(CONF_CH_MAX_WATER_MARGIN, DEFAULT_CH_MAX_WATER_MARGIN),
                     ): vol.All(vol.Coerce(float), vol.Range(min=0.0, max=CH_MAX_WATER_MARGIN_MAX)),
+                    # Hybride: eigen maximum terug bij een aanhoudend tekort, zodat
+                    # de CiC de ketel laat bijspringen. 0 = uit (standaard):
+                    # sneller warm tegen gas is een keuze van de gebruiker.
+                    vol.Optional(
+                        CONF_CH_MAX_WATER_BOILER_ASSIST_K,
+                        default=data.get(
+                            CONF_CH_MAX_WATER_BOILER_ASSIST_K, DEFAULT_CH_MAX_WATER_BOILER_ASSIST_K
+                        ),
+                    ): vol.All(vol.Coerce(float), vol.Range(min=0.0, max=CH_MAX_WATER_BOILER_ASSIST_MAX_K)),
                     vol.Optional(
                         CONF_CH_MAX_WATER_HYSTERESIS,
                         default=data.get(CONF_CH_MAX_WATER_HYSTERESIS, DEFAULT_CH_MAX_WATER_HYSTERESIS),

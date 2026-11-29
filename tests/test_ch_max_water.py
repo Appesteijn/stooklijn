@@ -439,6 +439,7 @@ class TestInstellingSensorNaHerstart:
         ctrl.last_written_at = last_written_at
         ctrl.target_entity = CIC_NUMBER
         ctrl.margin = 2.0
+        ctrl.boiler_assist_k = 0.0
         ctrl._interval.total_seconds.return_value = 1800
         return ctrl
 

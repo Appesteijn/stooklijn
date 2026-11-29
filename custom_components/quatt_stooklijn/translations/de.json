@@ -91,6 +91,7 @@
               "ch_max_water_enabled": "An",
               "ch_max_water_source": "Welche Quelle steuert",
               "ch_max_water_margin": "Aufschlag über der Empfehlung (°C)",
+              "ch_max_water_boiler_assist_k": "Kessel zuschalten ab einem Defizit von (K)",
               "ch_max_water_entity": "Einstellung in deiner Quatt",
               "ch_max_water_hysteresis": "Minimale Änderung (°C)",
               "ch_max_water_interval": "Schreibintervall (Minuten)"
@@ -99,6 +100,7 @@
               "ch_max_water_enabled": "Schreibt die maximale Vorlauftemperatur an deine Quatt. Aus = die Integration schreibt nichts.",
               "ch_max_water_source": "Beginne mit Außentemperatur + Raum. Wähle Außentemperatur, wenn Raumtemperatur oder Sollwert nicht zuverlässig gemessen werden. Hausmodell + Raum dient dazu zu messen, ob das lernende Modell besser steuert; es passt nicht zu Fußbodenheizung mit zuschaltendem Kessel. Was in deinem Haus am besten funktioniert, zeigt die Karte Steuerungseffekt nach einigen Wochen pro Einstellung.",
               "ch_max_water_margin": "Die Wärmepumpe moduliert schon vor der maximalen Vorlauftemperatur zurück. Ohne Aufschlag liefert sie zu wenig und der Raum holt nicht auf. Standard 2 °C.",
+              "ch_max_water_boiler_assist_k": "Nur für Hybridanlagen. Liegt der Raum zwei Stunden lang mehr als so viele Grad unter dem Sollwert, gilt wieder Ihre eigene maximale Vorlauftemperatur und die CiC darf den Kessel zuschalten. Schneller warm, aber mehr Gas. 0 = aus (Standard).",
               "ch_max_water_entity": "Die Entität für die maximale Vorlauftemperatur. Leer = automatisch: die CiC oder OpenQuatt, wenn es die Außeneinheiten regelt.",
               "ch_max_water_hysteresis": "Erst schreiben, wenn der neue Wert so stark vom letzten abweicht. Verhindert, dass sich die Einstellung bei jeder kleinen Schwankung ändert.",
               "ch_max_water_interval": "Wie oft die maximale Vorlauftemperatur aktualisiert wird."

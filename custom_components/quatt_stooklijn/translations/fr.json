@@ -91,6 +91,7 @@
               "ch_max_water_enabled": "Activé",
               "ch_max_water_source": "Quelle source pilote",
               "ch_max_water_margin": "Marge au-dessus du conseil (°C)",
+              "ch_max_water_boiler_assist_k": "Laisser la chaudière aider au-delà d'un déficit de (K)",
               "ch_max_water_entity": "Réglage dans votre Quatt",
               "ch_max_water_hysteresis": "Changement minimal (°C)",
               "ch_max_water_interval": "Intervalle d'écriture (minutes)"
@@ -99,6 +100,7 @@
               "ch_max_water_enabled": "Écrit la température de départ maximale vers votre Quatt. Désactivé = l'intégration n'écrit rien.",
               "ch_max_water_source": "Commencez par Température extérieure + pièce. Choisissez Température extérieure si la température de la pièce ou la consigne ne sont pas mesurées de façon fiable. Modèle de maison + pièce sert à mesurer si le modèle auto-apprenant pilote mieux ; il ne convient pas au plancher chauffant avec une chaudière d'appoint. La carte Effet du pilotage montre ce qui marche le mieux chez vous après quelques semaines par réglage.",
               "ch_max_water_margin": "La pompe à chaleur module déjà avant la température de départ maximale. Sans marge elle fournit trop peu et la pièce ne rattrape pas. Par défaut 2 °C.",
+              "ch_max_water_boiler_assist_k": "Uniquement pour une hybride. Si la pièce reste plus de ce nombre de degrés sous la consigne pendant deux heures, votre propre température de départ maximale revient et le CiC peut faire intervenir la chaudière. Plus vite au chaud, mais plus de gaz. 0 = désactivé (par défaut).",
               "ch_max_water_entity": "L'entité de la température de départ maximale. Vide = automatique : la CiC, ou OpenQuatt s'il pilote les unités extérieures.",
               "ch_max_water_hysteresis": "N'écrire que si la nouvelle valeur s'écarte autant de la précédente. Évite que le réglage change à chaque petite fluctuation.",
               "ch_max_water_interval": "Fréquence de mise à jour de la température de départ maximale."
