@@ -3,6 +3,31 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **Diagnostische gegevens downloaden** (Tweakers 30-11). Op de
+  integratiepagina staat nu de standaardknop van Home Assistant: één JSON-bestand
+  met de opties, welke entiteit per meting levert, de knoppen die de integratie
+  schrijft (met min/max en de bewaarde eigen waarde), de ketelhulp, het
+  huismodel, alle eigen entiteiten en de vijfminutenmetingen van de laatste 48
+  uur. Locatie wordt weggelaten. Handig om mee te sturen bij een vraag.
+- **Logboek van wat de integratie naar de warmtepomp stuurt** (Tweakers
+  30-11). Elke wijziging van de max. aanvoertemperatuur of het geluidsniveau,
+  elk terugzetten van je eigen waarde, en de ketelhulp aan of uit, staat nu in
+  het logboek van Home Assistant, met de reden erbij ("advies 34.0 + marge 2.0",
+  "aanvoer 2.4 K boven het advies", "kamer 0.80 K onder het setpoint"). Te zien in
+  het algemene logboek, en bij de sensor Max. aanvoertemperatuur (geschreven)
+  en de schakelaar Geluidsniveau-compensatie.
+  Niet bij de CiC-knop zelf: HA toont daar alleen regels van de Quatt-integratie.
+- **Ketelhulp stopt als de kamer niet bijkomt** (Tweakers 01-12). Met het
+  eigen maximum terug moet de kamer stijgen. Steeg hij in twee uur minder dan
+  0,1 K, dan helpt de ketelhulp niet (de CiC laat de ketel niet bijspringen, of
+  die kan het ook niet): het plafond wordt weer bijgestuurd en er volgt vier
+  uur geen nieuwe ketelhulp. Gemeten op de kamer, niet op het tekort: een
+  setpoint dat 's ochtends omhoog gaat telt niet als "geen voortgang". Tot nu
+  toe bleef het eigen maximum staan tot het tekort verdween, in het gemelde
+  geval vijf uur, tot een herstart. Nieuw attribuut `ketelhulp.geblokkeerd_tot`.
+
 ## v0.10.7-beta.23 — 2026-11-29
 
 - **Zonplanner in de naspeler** (tweede stap naar sturen met de zon). Zodra

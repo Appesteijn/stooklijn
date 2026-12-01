@@ -491,6 +491,8 @@ async def async_setup_entry(
     entities.append(QuattEstimatedCopSensor(coordinator, entry))
     mpc_sensor = QuattMpcSensor(coordinator, entry)
     entities.append(mpc_sensor)
+    # Voor de diagnostics-export (meetlogboek, modelparameters).
+    hass.data[DOMAIN][f"{entry.entry_id}_mpc_sensor"] = mpc_sensor
     # Coast-time sensor deelt het RC-model + forecast van de MPC-sensor.
     entities.append(QuattCoastTimeSensor(coordinator, entry, mpc_sensor))
     entities.append(QuattStoredHeatSensor(coordinator, entry, mpc_sensor))
@@ -5151,8 +5153,9 @@ class QuattHeatDemandSensor(
         heat_loss = data.heat_loss_hp if data is not None else None
 
         zero_point = self._zero_point(openquatt)
+        t_out = self._outdoor_temp()
         attrs: dict[str, Any] = {
-            "buiten_temp": self._outdoor_temp(),
+            "buiten_temp": round(t_out, 2) if t_out is not None else None,
             "warmteverliescoefficient": (
                 round(heat_loss.heat_loss_coefficient, 1)
                 if heat_loss and heat_loss.heat_loss_coefficient is not None
@@ -5967,11 +5970,15 @@ class QuattChMaxWaterSensor(SensorEntity, RestoreEntity):
             return None
         since = ctrl.boiler_assist_since
         deficit = ctrl.last_deficit
+        blocked = getattr(ctrl, "boiler_assist_blocked_until", None)
         return {
             "drempel_k": round(k, 1),
             "actief": ctrl.boiler_assist_active,
             "sinds": since.isoformat() if since else None,
             "tekort_k": round(deficit, 2) if deficit is not None else None,
+            # Na een ketelhulp waarbij de kamer niet steeg: tot wanneer er
+            # geen nieuwe begint (ChMaxWaterController._no_progress).
+            "geblokkeerd_tot": blocked.isoformat() if blocked else None,
         }
 
 

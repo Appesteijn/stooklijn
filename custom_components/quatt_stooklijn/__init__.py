@@ -428,6 +428,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # werden nooit afgemeld), en meldde de adviessensor na uitschakelen
         # nog "wordt automatisch bijgestuurd".
         hass.data[DOMAIN].pop(f"{entry.entry_id}_sound_level", None)
+        hass.data[DOMAIN].pop(f"{entry.entry_id}_mpc_sensor", None)
         controller = hass.data[DOMAIN].pop(f"{entry.entry_id}_ch_max_water", None)
         if controller is not None:
             # Het plafond gaat terug naar de waarde van vóór de bijsturing,

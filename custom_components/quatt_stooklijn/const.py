@@ -463,6 +463,17 @@ DEFAULT_CH_MAX_WATER_BOILER_ASSIST_K = 0.0  # K, 0 = uit
 CH_MAX_WATER_BOILER_ASSIST_MAX_K = 3.0      # K
 CH_MAX_WATER_BOILER_ASSIST_AFTER_S = 2 * 3600   # zo lang moet het tekort er al zijn
 CH_MAX_WATER_BOILER_ASSIST_MIN_S = 3600         # zo lang blijft het eigen maximum minstens staan
+# Komt de kamer met het eigen maximum niet bij, dan helpt de ketelhulp niet:
+# de CiC laat de ketel niet bijspringen (hij meet zelf een kleiner tekort, bijv.
+# zonder onze extra kamersensoren), of de ketel kan het ook niet. Tweakers
+# 01-12-2026: eigen maximum van 03:00 tot de herstart om 08:00, plafond die
+# hele tijd los. Daarom: steeg de kamer in het laatste venster minder dan
+# zoveel, dan weer bijsturen, en een poos niet opnieuw. Op de kamer, niet op het
+# tekort: een setpoint dat 's ochtends omhoog gaat, vergroot het tekort zonder
+# dat er iets mis is.
+CH_MAX_WATER_BOILER_ASSIST_PROGRESS_S = 2 * 3600  # venster waarover de kamer moet stijgen
+CH_MAX_WATER_BOILER_ASSIST_MIN_RISE_K = 0.1       # minimale stijging in dat venster
+CH_MAX_WATER_BOILER_ASSIST_LOCKOUT_S = 4 * 3600   # daarna zo lang geen nieuwe ketelhulp
 
 
 # --- Compressorstarts ------------------------------------------------------

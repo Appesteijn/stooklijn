@@ -339,6 +339,10 @@ ketel zou dan elke koude ochtend bijspringen. Wel gebouwd:
   capaciteit. Eigen maximum tot het tekort onder de helft van de drempel zakt
   en minstens een uur, tegen pendelen. Het sturingseffect telt die uren als eigen stand
   (`ketelhulp`), dus BalanceBias leert er niet van.
+  Stijgt de kamer met het eigen maximum in twee uur minder dan 0,1 K, dan
+  stopt de ketelhulp en volgt vier uur geen nieuwe (Tweakers 01-12-2026: vijf
+  uur eigen maximum tot een herstart). Op de kamer, niet op het tekort: het
+  setpoint gaat 's ochtends omhoog.
 
 Tot 25-11-2026 was de ondergrens alleen het verlies. Tweakers (Duo, kamer
 0,9 K onder setpoint, vriescurve onder het verlies): de hele inhaalterm viel
@@ -655,3 +659,22 @@ omkering even boven de drempel).
   luchtvochtigheid van de weer-entity is een attribuut: die komt uit
   `get_significant_states(significant_changes_only=False)`, niet uit
   `state_changes_during_period` (alleen statewissels).
+
+## Wat de integratie naar de regelaar stuurt, gaat naar het actielog
+
+Elke schrijfactie naar een knop van de regelaar (max. aanvoertemperatuur,
+geluidsniveau), elk herstel van de eigen waarde en elke omschakeling die
+daartoe leidt (ketelhulp), loopt via `actions.log_action`, met de reden in
+gewone taal. Het `_LOGGER.info` ernaast ziet een gebruiker niet: HA logt
+standaard vanaf warning. Tweakers 01-12-2026: het plafond stond vijf uur op
+het eigen maximum, en niemand kon zien waarom.
+
+- **De regel hangt aan een eigen entiteit, niet aan de knop.** Het logboek van
+  een entiteit toont alleen events van de integratie waar die entiteit bij
+  hoort (`async_determine_event_types` in HA's logbook). Aan de CiC-knop
+  gehangen verschijnt de regel daar nooit. De knop staat in `knop` en in de
+  tekst.
+- **De buffer staat niet onder `hass.data[DOMAIN]`**: `async_unload_entry`
+  meldt de services af zodra dat leeg is.
+- Wie een nieuwe knop gaat schrijven, logt via dezelfde weg. De
+  diagnostics-export (`diagnostics.py`) neemt de buffer mee.

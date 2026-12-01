@@ -601,7 +601,8 @@ class QuattDefrostSensor(SensorEntity):
         t_out = self._outdoor()
         rh, source = self._humidity()
         self._now = {
-            "buiten_c": t_out, "vocht_pct": rh, "dauwpunt_c": dew_point(t_out, rh),
+            "buiten_c": round(t_out, 2) if t_out is not None else None,
+            "vocht_pct": rh, "dauwpunt_c": dew_point(t_out, rh),
             "vochtbron": source,
         }
         changed = self._tracker.sample(now.timestamp(), defrosting, self._power(), t_out, rh)

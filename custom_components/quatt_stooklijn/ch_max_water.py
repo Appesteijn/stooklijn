@@ -37,6 +37,16 @@ het tekort onder de helft van de drempel zakt, en minstens
 ``CH_MAX_WATER_BOILER_ASSIST_MIN_S``. Bewust op gemeten kamer en setpoint, niet
 op de geschatte capaciteit (vriescurve): die is wat de pomp ooit leverde, en
 bij een hybride leert hij van uren met ketelhulp een nog lagere capaciteit.
+
+Stijgt de kamer met het eigen maximum niet (minder dan
+``CH_MAX_WATER_BOILER_ASSIST_MIN_RISE_K`` in
+``CH_MAX_WATER_BOILER_ASSIST_PROGRESS_S``), dan helpt de ketelhulp niet en
+wordt er weer bijgestuurd, met ``CH_MAX_WATER_BOILER_ASSIST_LOCKOUT_S`` geen
+nieuwe ketelhulp (sinds 01-12-2026). Daarvóór bleef het eigen maximum staan tot
+het tekort verdween, en dat gebeurde in het gemelde geval niet.
+
+Elke schrijfactie, elk herstel en elke omschakeling van de ketelhulp gaat
+ook naar het actielog (``actions.py``): het HA-logboek en de export.
 """
 
 from __future__ import annotations
@@ -51,12 +61,16 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 import homeassistant.util.dt as dt_util
 
+from .actions import KIND_BOILER_ASSIST, KIND_MAX_WATER, log_action
 from .advice_sources import advice_entity_id, read_advice, valid_source
 from .const import (
     CH_MAX_WATER_ADVICE_TIMEOUT,
     CH_MAX_WATER_BOILER_ASSIST_AFTER_S,
+    CH_MAX_WATER_BOILER_ASSIST_LOCKOUT_S,
     CH_MAX_WATER_BOILER_ASSIST_MAX_K,
+    CH_MAX_WATER_BOILER_ASSIST_MIN_RISE_K,
     CH_MAX_WATER_BOILER_ASSIST_MIN_S,
+    CH_MAX_WATER_BOILER_ASSIST_PROGRESS_S,
     CH_MAX_WATER_MARGIN_MAX,
     CONF_CH_MAX_WATER_ENTITY,
     CONF_INDOOR_TEMP_ENTITY,
@@ -66,6 +80,7 @@ from .const import (
     DEFAULT_CH_MAX_WATER_MARGIN,
     DEFAULT_CH_MAX_WATER_SOURCE,
     DOMAIN,
+    SOURCE_NAMES,
 )
 from .discovery import (
     ROLE_CH_MAX_WATER,
@@ -102,6 +117,9 @@ WRITE_TIMEOUT_S = 30.0
 #: hij wordt pas na de platforms gemaakt, dus de schakelaar kan hem bij het
 #: opstarten nog niet vinden.
 SWITCH_UNIQUE_SUFFIX = "ch_max_water_control"
+#: Unique-id-achtervoegsel van de sensor met het geschreven plafond
+#: (sensor.py). Daar hangen de regels in het HA-logboek aan.
+SENSOR_UNIQUE_SUFFIX = "ch_max_water_setting"
 
 
 def max_water_paused(hass: HomeAssistant, entry_id: str | None) -> bool:
@@ -123,6 +141,15 @@ def max_water_active(hass: HomeAssistant, entry_id: str | None) -> bool:
     niet uit."""
     controller = hass.data.get(DOMAIN, {}).get(f"{entry_id}_ch_max_water")
     return controller is not None and not max_water_paused(hass, entry_id)
+
+
+def _round(value: float | None, digits: int = 2) -> float | None:
+    return round(value, digits) if value is not None else None
+
+
+def _k(value: float | None) -> str:
+    """Een tekort voor in een logregel."""
+    return "onbekend" if value is None else f"{value:.2f} K"
 
 
 def storage_key(entry_id: str | None) -> str:
@@ -202,6 +229,12 @@ class ChMaxWaterController:
         self._deficit_since: float | None = None
         self._assist_since: float | None = None
         self._last_deficit: float | None = None
+        # De kamer bij de laatste tekortmeting, en (tijd, kamer) zolang de
+        # ketelhulp aan staat: om te zien of hij iets uithaalt.
+        self._last_room: float | None = None
+        self._assist_rooms: list[tuple[float, float]] = []
+        # Tot wanneer er na een ketelhulp zonder effect geen nieuwe begint.
+        self._assist_blocked_until: float | None = None
 
         self._last_written: float | None = None
         self._last_written_at: datetime | None = None
@@ -256,6 +289,13 @@ class ChMaxWaterController:
         if self._assist_since is None:
             return None
         return dt_util.utc_from_timestamp(self._assist_since)
+
+    @property
+    def boiler_assist_blocked_until(self) -> datetime | None:
+        """Na een ketelhulp zonder effect: tot wanneer er geen nieuwe begint."""
+        if self._assist_blocked_until is None:
+            return None
+        return dt_util.utc_from_timestamp(self._assist_blocked_until)
 
     @property
     def last_deficit(self) -> float | None:
@@ -408,6 +448,22 @@ class ChMaxWaterController:
 
     # ------------------------------------------------------------------
 
+    def _log(self, kind: str, message: str, knop: str | None = None, **data) -> None:
+        """Naar het actielog, aan de eigen plafondsensor gehangen (actions.py)."""
+        own = None
+        if self._entry_id:
+            try:
+                own = resolve_own_entity_id(
+                    self._hass, "sensor", self._entry_id, SENSOR_UNIQUE_SUFFIX
+                )
+            except Exception:  # noqa: BLE001
+                own = None
+        log_action(
+            self._hass, self._entry_id, kind, message,
+            entity_id=own if isinstance(own, str) else None,
+            knop=knop, **data,
+        )
+
     def _demand_link_active(self) -> bool:
         """Stuurt de gepubliceerde warmtevraag Power House nu rechtstreeks aan?
 
@@ -428,6 +484,7 @@ class ChMaxWaterController:
         de opties: op een aanname over het huis gaat er geen gas branden.
         """
         cfg = self._anchor_config
+        self._last_room = None
         setpoint_entity = async_source_entity(
             self._hass, self._entry_id, ROLE_ROOM_SETPOINT,
             config=cfg, conf_key=CONF_ROOM_SETPOINT_ENTITY,
@@ -442,6 +499,7 @@ class ChMaxWaterController:
         room = room_value(self._hass, self._entry_id, indoor_entity) if self._entry_id else (
             get_float_state(self._hass, indoor_entity) if indoor_entity else None
         )
+        self._last_room = room
         if room is None:
             return None
         return setpoint - room
@@ -459,6 +517,8 @@ class ChMaxWaterController:
         """
         if self._assist_k <= 0:
             self._deficit_since = self._assist_since = self._last_deficit = None
+            self._assist_rooms = []
+            self._assist_blocked_until = None
             return False
         deficit = self._deficit()
         self._last_deficit = deficit
@@ -470,10 +530,44 @@ class ChMaxWaterController:
                     "ChMaxWater: ketelhulp voorbij na %.0f min (tekort %s), plafond weer bijgestuurd",
                     held / 60, "onbekend" if deficit is None else f"{deficit:.2f} K",
                 )
-                self._assist_since = None
+                self._log(
+                    KIND_BOILER_ASSIST,
+                    f"Ketelhulp voorbij na {held / 60:.0f} min "
+                    f"(tekort {_k(deficit)}); plafond weer bijgestuurd",
+                    tekort_k=_round(deficit),
+                )
+                self._end_assist()
+                return False
+            if not recovered and self._no_progress(now):
+                rise = self._last_room - self._room_at(now - CH_MAX_WATER_BOILER_ASSIST_PROGRESS_S)
+                self._assist_blocked_until = now + CH_MAX_WATER_BOILER_ASSIST_LOCKOUT_S
+                _LOGGER.warning(
+                    "ChMaxWater: ketelhulp gestopt — kamer in %.0f uur maar %.2f K "
+                    "gestegen (tekort %.2f K). Plafond weer bijgestuurd, %.0f uur "
+                    "geen nieuwe ketelhulp. Springt de ketel wel bij?",
+                    CH_MAX_WATER_BOILER_ASSIST_PROGRESS_S / 3600, rise, deficit,
+                    CH_MAX_WATER_BOILER_ASSIST_LOCKOUT_S / 3600,
+                )
+                self._log(
+                    KIND_BOILER_ASSIST,
+                    f"Ketelhulp gestopt: kamer in "
+                    f"{CH_MAX_WATER_BOILER_ASSIST_PROGRESS_S / 3600:.0f} uur maar "
+                    f"{rise:.2f} K gestegen (tekort {_k(deficit)}). Plafond weer "
+                    f"bijgestuurd, {CH_MAX_WATER_BOILER_ASSIST_LOCKOUT_S / 3600:.0f} uur "
+                    "geen nieuwe ketelhulp",
+                    tekort_k=_round(deficit),
+                    stijging_k=_round(rise),
+                )
+                self._end_assist()
+                return False
+            if self._last_room is not None:
+                self._assist_rooms.append((now, self._last_room))
+            return True
+        if self._assist_blocked_until is not None:
+            if now < self._assist_blocked_until:
                 self._deficit_since = None
                 return False
-            return True
+            self._assist_blocked_until = None
         if deficit is None or deficit <= self._assist_k:
             self._deficit_since = None
             return False
@@ -486,8 +580,39 @@ class ChMaxWaterController:
             "drempel van %.1f K; eigen maximum terug, de ketel mag bijspringen",
             deficit, (now - self._deficit_since) / 60, self._assist_k,
         )
+        self._log(
+            KIND_BOILER_ASSIST,
+            f"Ketelhulp aan: kamer {deficit:.2f} K onder het setpoint, al "
+            f"{(now - self._deficit_since) / 60:.0f} min boven de drempel van "
+            f"{self._assist_k:.1f} K; eigen maximum terug, de ketel mag bijspringen",
+            tekort_k=_round(deficit),
+        )
         self._assist_since = now
+        self._assist_rooms = [(now, self._last_room)] if self._last_room is not None else []
         return True
+
+    def _end_assist(self) -> None:
+        self._assist_since = None
+        self._deficit_since = None
+        self._assist_rooms = []
+
+    def _room_at(self, t: float) -> float | None:
+        """De kamer op het laatste moment op of vóór ``t``, tijdens deze ketelhulp."""
+        earlier = [room for at, room in self._assist_rooms if at <= t]
+        return earlier[-1] if earlier else None
+
+    def _no_progress(self, now: float) -> bool:
+        """Steeg de kamer in het laatste venster te weinig?
+
+        Pas als er een meting van een heel venster terug is. Zonder kamer (of
+        met een mock van ``_deficit``) nooit: dan is er niets om op te oordelen.
+        """
+        if self._last_room is None:
+            return False
+        then = self._room_at(now - CH_MAX_WATER_BOILER_ASSIST_PROGRESS_S)
+        if then is None:
+            return False
+        return self._last_room - then < CH_MAX_WATER_BOILER_ASSIST_MIN_RISE_K
 
     def _read_recommended(self) -> float | None:
         """Lees de aanbevolen aanvoertemperatuur van de gekozen bron."""
@@ -533,6 +658,11 @@ class ChMaxWaterController:
                 "ChMaxWater: bestemming gewisseld van '%s' naar '%s'",
                 self._target_entity,
                 resolved,
+            )
+            self._log(
+                KIND_MAX_WATER,
+                f"Bestemming gewisseld van {self._target_entity} naar {resolved}",
+                knop=resolved,
             )
             self._last_written = None
             self._last_target = None
@@ -599,6 +729,7 @@ class ChMaxWaterController:
             record = {"original": original, "written": None}
             saved[entity_id] = record
             await self._async_save()
+        before = get_float_state(self._hass, entity_id)
         try:
             # Met time-out: een hangende knop houdt anders het slot vast, en
             # daarmee het herstel bij unload of het stoppen van HA.
@@ -613,6 +744,11 @@ class ChMaxWaterController:
             _LOGGER.error(
                 "ChMaxWater: schrijfactie mislukt: %s", exc or type(exc).__name__
             )
+            self._log(
+                KIND_MAX_WATER,
+                f"Schrijfactie naar {entity_id} mislukt ({exc or type(exc).__name__})",
+                knop=entity_id,
+            )
             return
         self._last_written = value
         self._last_written_at = dt_util.now()
@@ -625,6 +761,20 @@ class ChMaxWaterController:
             value,
             self._source,
             self._margin,
+        )
+        advice = target - self._margin if target is not None else None
+        why = (
+            f"advies {advice:.1f} + marge {self._margin:.1f}"
+            if advice is not None else f"marge {self._margin:.1f}"
+        )
+        self._log(
+            KIND_MAX_WATER,
+            f"Max. aanvoertemperatuur {'' if before is None else f'{before:.1f} → '}"
+            f"{value:.1f} °C ({why}, bron {SOURCE_NAMES.get(self._source, self._source)})",
+            knop=entity_id,
+            van=before,
+            naar=value,
+            advies=_round(advice, 1),
         )
 
     # ------------------------------------------------------------------
@@ -683,6 +833,12 @@ class ChMaxWaterController:
                     "ChMaxWater: %s staat op %.1f°C, niet op de geschreven "
                     "%.1f°C; niet teruggezet (%s)", entity_id, current, written, reason,
                 )
+                self._log(
+                    KIND_MAX_WATER,
+                    f"Niet teruggezet: {entity_id} staat op {current:.1f} °C, niet op "
+                    f"de geschreven {written:.1f} °C, dus zelf verzet ({reason})",
+                    knop=entity_id,
+                )
             elif abs(current - original) > step / 2:
                 try:
                     async with asyncio.timeout(RESTORE_TIMEOUT_S):
@@ -700,6 +856,13 @@ class ChMaxWaterController:
                     continue
                 _LOGGER.info(
                     "ChMaxWater: %s teruggezet op %.1f°C (%s)", entity_id, original, reason
+                )
+                self._log(
+                    KIND_MAX_WATER,
+                    f"Eigen waarde terug: {current:.1f} → {original:.1f} °C ({reason})",
+                    knop=entity_id,
+                    van=current,
+                    naar=original,
                 )
             del saved[entity_id]
             changed = True

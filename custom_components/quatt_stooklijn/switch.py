@@ -46,6 +46,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .actions import KIND_SOUND, log_action
 from .ch_max_water import SWITCH_UNIQUE_SUFFIX as CH_MAX_WATER_SWITCH_SUFFIX
 from .const import (
     CONF_BOILER_HEAT_ENTITY,
@@ -425,7 +426,7 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
             await self._async_do_compensation()
         except Exception:
             _LOGGER.exception("Geluidsniveau compensatie cyclus gefaald, reset")
-            await self._async_reset_level()
+            await self._async_reset_level("fout in de compensatie, zie het HA-log")
         self.async_write_ha_state()
 
     async def _async_do_compensation(self) -> None:
@@ -446,13 +447,13 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                 _SOUND_LEVELS[effective_max],
             )
             self._current_level_idx = effective_max
-            await self._async_apply_level()
+            await self._async_apply_level(f"overgang naar {period}, begrensd op het {period}maximum")
         elif period_changed:
             # Level hoeft niet geclampt, maar inactieve slider moet alsnog op max
             _LOGGER.info(
                 "Dag/nacht-overgang (%s): inactieve slider gereset naar max", period
             )
-            await self._async_apply_level()
+            await self._async_apply_level(f"overgang naar {period}")
 
         # 0. Klopt wat de CiC heeft nog met wat wij denken?
         await self._async_verify_selects()
@@ -470,7 +471,7 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                     period,
                     _SOUND_LEVELS[effective_max],
                 )
-                await self._async_reset_level()
+                await self._async_reset_level("warmtepomp ruim 10 min uit")
             return
 
         self._hp_inactive_since = None
@@ -487,7 +488,7 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                     period,
                     _SOUND_LEVELS[effective_max],
                 )
-                await self._async_apply_level()
+                await self._async_apply_level(f"ketel actief ({boiler_heat:.0f} W)")
             else:
                 _LOGGER.debug(
                     "Gas actief maar geluidsniveau al op %s-max (%s)",
@@ -518,7 +519,9 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                     self._advice_source,
                     SOUND_ADVICE_TIMEOUT,
                 )
-                await self._async_reset_level()
+                await self._async_reset_level(
+                    f"advies langer dan {SOUND_ADVICE_TIMEOUT // 60} min weg"
+                )
                 return
 
         if no_demand:
@@ -532,7 +535,7 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                     self._advice_source,
                     _SOUND_LEVELS[self._current_level_idx],
                 )
-                await self._async_apply_level()
+                await self._async_apply_level("geen warmtevraag")
             return
 
         if advised is None or actual_supply is None:
@@ -549,7 +552,9 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                     error,
                     _SOUND_LEVELS[self._current_level_idx],
                 )
-                await self._async_apply_level()
+                await self._async_apply_level(
+                    f"aanvoer {actual_supply:.1f} °C, {-error:.1f} K boven het advies {advised:.1f} °C"
+                )
 
         elif error > _DEAD_BAND:
             # Aanvoer te laag → stap omhoog
@@ -562,7 +567,9 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                     period,
                     _SOUND_LEVELS[effective_max],
                 )
-                await self._async_apply_level()
+                await self._async_apply_level(
+                    f"aanvoer {actual_supply:.1f} °C, {error:.1f} K onder het advies {advised:.1f} °C"
+                )
 
     @property
     def _day_sound_entity(self) -> str | None:
@@ -649,14 +656,17 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                 wanted,
                 " (eerste cyclus na start)" if first else f" ({count} cycli)",
             )
-            await self._async_set_select(entity_id, wanted)
+            await self._async_set_select(
+                entity_id, wanted,
+                f"de CiC stond op {actual}, de compensatie wil {wanted}",
+            )
             self._corrections += 1
             self._last_correction = (
                 f"{dt_util.now().strftime('%Y-%m-%d %H:%M')} {entity_id}: "
                 f"{actual} → {wanted}"
             )
 
-    async def _async_apply_level(self) -> None:
+    async def _async_apply_level(self, reason: str = "") -> None:
         """Schrijf het huidige geluidsniveau naar beide selects (zie _desired_selects)."""
         for entity_id, option in self._desired_selects():
             if not entity_id:
@@ -664,14 +674,14 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                 # een lege entity-ID aanroepen.
                 _LOGGER.debug("Geluidsniveau: select niet gevonden, overgeslagen")
                 continue
-            await self._async_set_select(entity_id, option)
+            await self._async_set_select(entity_id, option, reason)
         _LOGGER.debug(
             "Geluidsniveau ingesteld: dag=%s, nacht=%s",
             _SOUND_LEVELS[min(self._current_level_idx, self._max_day_idx)],
             _SOUND_LEVELS[min(self._current_level_idx, self._max_night_idx)],
         )
 
-    async def _async_reset_level(self) -> None:
+    async def _async_reset_level(self, reason: str = "") -> None:
         """Reset dag- en nacht-geluidsniveau naar het geconfigureerde maximum."""
         self._current_level_idx = self._effective_max_idx()
         try:
@@ -681,7 +691,10 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
             ):
                 if not entity_id:
                     continue
-                await self._async_set_select(entity_id, _SOUND_LEVELS[max_idx])
+                await self._async_set_select(
+                    entity_id, _SOUND_LEVELS[max_idx],
+                    f"terug naar het maximum: {reason}" if reason else "terug naar het maximum",
+                )
             _LOGGER.debug(
                 "Geluidsniveau gereset: dag=%s, nacht=%s",
                 _SOUND_LEVELS[self._max_day_idx],
@@ -729,20 +742,32 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
             return None
         return get_float_state(self.hass, entity_id)
 
-    async def _async_set_select(self, entity_id: str, option: str) -> None:
+    async def _async_set_select(self, entity_id: str, option: str, reason: str = "") -> None:
         """Zet een select, maar alleen als hij er nog niet op staat.
 
         Na een time-out of een terugkerende fout zette ``_async_reset_level``
         elke cyclus beide selects opnieuw, ook als ze al op het maximum
         stonden: 572 aanroepen per etmaal.
+
+        Elke echte schrijfactie gaat met ``reason`` naar het actielog
+        (actions.py), gehangen aan deze schakelaar.
         """
         self._mismatch_cycles.pop(entity_id, None)
-        if self._select_state(entity_id) == option:
+        before = self._select_state(entity_id)
+        if before == option:
             return
         await self.hass.services.async_call(
             "select",
             "select_option",
             {"entity_id": entity_id, "option": option},
+        )
+        own = getattr(self, "entity_id", None)
+        log_action(
+            self.hass, self._entry.entry_id, KIND_SOUND,
+            f"Geluidsniveau {entity_id}: {before or 'onbekend'} → {option}"
+            + (f" ({reason})" if reason else ""),
+            entity_id=own if isinstance(own, str) else None,
+            knop=entity_id, van=before, naar=option,
         )
         saved = await self._async_saved()
         if saved.get("at_original"):
@@ -821,7 +846,9 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
                 continue
             try:
                 async with asyncio.timeout(_RESTORE_TIMEOUT_S):
-                    await self._async_set_select(target_entity, option)
+                    await self._async_set_select(
+                        target_entity, option, f"eigen stand terug: {reason}"
+                    )
             except Exception as exc:  # incl. TimeoutError
                 _LOGGER.warning(
                     "Geluidsniveau: terugzetten van %s mislukt (%s)",
