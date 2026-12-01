@@ -3,6 +3,13 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.25 — 2026-12-01
+
+- **Diagnostics-export: balanspuntcorrectie als waarden.** In beta.24 stond
+  in het exportbestand onder `modellen.balance_bias` de naam van een functie in
+  plaats van de correctie zelf. Nu staan de bias, het setpoint en het
+  wisselmoment erin.
+
 ## v0.10.7-beta.24 — 2026-12-01
 
 - **Diagnostische gegevens downloaden** (Tweakers 30-11). Op de
