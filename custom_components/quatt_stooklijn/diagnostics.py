@@ -175,7 +175,7 @@ def _models(hass: HomeAssistant, entry_id: str) -> dict | None:
     bias = getattr(mpc, "balance_bias", None)
     return {
         "1r1c": mpc.thermal_params,
-        "balance_bias": bias.state if bias is not None else None,
+        "balance_bias": bias.state() if bias is not None else None,
     }
 
 

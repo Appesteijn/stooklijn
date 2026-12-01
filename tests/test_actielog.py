@@ -280,6 +280,18 @@ class TestDiagnostics:
         assert abs(seen["since"] - (time.time() - LOG_HOURS * 3600)) < 60
         assert out["modellen"] == {"1r1c": {"converged": False}, "balance_bias": None}
 
+    def test_balance_bias_als_waarden(self, ha_modules):
+        """``BalanceBias.state`` is een methode (sensor.py geeft hem aan
+        async_delay_save); de export moet de waarden geven, niet de methode."""
+        from custom_components.quatt_stooklijn.analysis.thermal_model import BalanceBias
+
+        bias = BalanceBias(48, 3, 3, 1, 3600, 10, bias_k=0.42, setpoint=20.0, setpoint_since=1.0)
+        mpc = SimpleNamespace(highres_rows=lambda since=None: [], thermal_params={},
+                              balance_bias=bias)
+        out = self._export(self._hass_met(mpc=mpc))
+        assert out["modellen"]["balance_bias"] == bias.state()
+        assert isinstance(out["modellen"]["balance_bias"], dict)
+
     def test_fout_in_een_onderdeel_kost_de_rest_niet(self, ha_modules):
         mpc = SimpleNamespace(highres_rows=MagicMock(side_effect=RuntimeError("kapot")),
                               thermal_params={}, balance_bias=None)
