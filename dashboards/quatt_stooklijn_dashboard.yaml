@@ -1514,7 +1514,7 @@ views:
               **Correctiefactor** (gemeten / verwacht, 1–6 u vooruit, 14 dagen):
               **{{ f }}**.{% endif %}
               {% if state_attr(z, 'reden') %} {{ state_attr(z, 'reden') }}.{% endif %}
-              {% set rp = state_attr(z, 'richting_panelen') %}{% if rp is not none %} Panelen geleerd op **{{ rp | int }}°** (90 oost · 180 zuid · 270 west).{% endif %}
+              {% set rp = state_attr(z, 'richting_panelen') %}{% set rp2 = state_attr(z, 'richting_panelen_2') %}{% if rp is not none and state_attr(z, 'richting_panelen_geleerd') == false %} Richting van de panelen nog niet geleerd (te weinig PV-historie); er wordt met zuid (180°) gerekend.{% elif rp2 is not none %} Panelen geleerd als oost/west: **{{ rp | int }}°** en **{{ rp2 | int }}°**, {{ 100 - state_attr(z, 'aandeel_panelen_2') }}/{{ state_attr(z, 'aandeel_panelen_2') }} % (90 oost · 180 zuid · 270 west).{% elif rp is not none %} Panelen geleerd op **{{ rp | int }}°** (90 oost · 180 zuid · 270 west).{% endif %}
 
               {% endif %}
             grid_options:

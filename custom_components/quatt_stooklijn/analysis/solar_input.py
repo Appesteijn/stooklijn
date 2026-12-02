@@ -41,6 +41,16 @@ class Orientation:
     lon: float
     pv_tilt: float = 35.0
     pv_azimuth: float = 180.0
+    #: Tweede vlak bij oost/west (zie ``estimate_pv_planes``), met zijn aandeel.
+    pv_azimuth_2: float | None = None
+    pv_share_2: float = 0.0
+
+    def pv_clear_sky(self, elevation, azimuth, e0) -> np.ndarray:
+        """PV-vlak(ken) bij heldere hemel, W/m²."""
+        return pv_clear_sky(
+            elevation, azimuth, e0, self.pv_tilt, self.pv_azimuth,
+            self.pv_azimuth_2, self.pv_share_2,
+        )
 
 
 def _as_array(rows) -> np.ndarray:
@@ -127,7 +137,7 @@ def measured_ghi(
     pv_own = arr[:, _PV]
     pv = fill_pv_from_hourly(ts, pv_own, hourly_pv) if hourly_pv else pv_own
     el, az, e0 = sun_position(ts, where.lat, where.lon)
-    cs = pv_clear_sky(el, az, e0, where.pv_tilt, where.pv_azimuth)
+    cs = where.pv_clear_sky(el, az, e0)
     scale, source = estimate_pv_scale(pv_own, cs, el), SCALE_MEASURED
     if scale is None and saved_scale is not None and saved_scale > 0:
         scale, source = float(saved_scale), SCALE_SAVED
@@ -138,7 +148,10 @@ def measured_ghi(
         source = SCALE_LOW_SUN
     if scale is None:
         return MeasuredSun(ts, np.full(len(ts), np.nan), None, None)
-    ghi = ghi_from_pv(pv, el, az, e0, where.pv_tilt, where.pv_azimuth, scale)
+    ghi = ghi_from_pv(
+        pv, el, az, e0, where.pv_tilt, where.pv_azimuth, scale,
+        where.pv_azimuth_2, where.pv_share_2,
+    )
     return MeasuredSun(ts, ghi, scale, source)
 
 

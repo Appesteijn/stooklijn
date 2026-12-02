@@ -122,26 +122,95 @@ class TestPV:
 class TestRichtingPanelen:
     """Richting uit de vorm van de PV-dag (heldere-hemel-omhullende)."""
 
-    def _uren(self, richting, dagen=150, seed=1):
+    def _uren(self, richting, dagen=150, seed=1, west=None, aandeel=0.0, helling=25,
+              start=(2026, 3, 1), ruis=0.0):
         rng = np.random.default_rng(seed)
-        start = datetime(2026, 3, 1, tzinfo=timezone.utc).timestamp()
-        ts = np.arange(start, start + dagen * 86400, 3600.0)
+        begin = datetime(*start, tzinfo=timezone.utc).timestamp()
+        ts = np.arange(begin, begin + dagen * 86400, 3600.0)
         el, az, e0 = sun_position(ts + 1800, LAT, LON)
         helderheid = np.repeat(rng.choice([1.0, 0.6, 0.2], size=dagen, p=[0.3, 0.3, 0.4]), 24)
-        pv = 4.0 * helderheid * pv_clear_sky(el, az, e0, 25, richting)
+        if ruis:
+            helderheid = helderheid * np.clip(1 + ruis * rng.standard_normal(len(ts)), 0.2, 1.2)
+        pv = 4.0 * helderheid * pv_clear_sky(el, az, e0, helling, richting, west, aandeel)
         return ts, pv
 
     @pytest.mark.parametrize("richting", [135, 180, 240])
     def test_vindt_de_richting(self, richting):
-        from custom_components.quatt_stooklijn.analysis.solar_geometry import estimate_pv_azimuth
+        from custom_components.quatt_stooklijn.analysis.solar_geometry import estimate_pv_planes
 
         ts, pv = self._uren(richting)
-        gevonden, scores = estimate_pv_azimuth(ts, pv, LAT, LON)
-        assert abs(gevonden - richting) <= 15
-        assert len(scores) == 13
+        gevonden, scores = estimate_pv_planes(ts, pv, LAT, LON)
+        assert gevonden.azimuth_2 is None
+        assert abs(gevonden.azimuth - richting) <= 15
+        assert len(scores) == 13 + 4 * 5 * 3
+
+    @pytest.mark.parametrize("richting", [90, 270])
+    def test_alleen_oost_of_west_blijft_een_vlak(self, richting):
+        from custom_components.quatt_stooklijn.analysis.solar_geometry import estimate_pv_planes
+
+        gevonden, _ = estimate_pv_planes(*self._uren(richting, ruis=0.3), LAT, LON)
+        assert gevonden.azimuth_2 is None
+        assert abs(gevonden.azimuth - richting) <= 15
+
+    @pytest.mark.parametrize("oost,west,aandeel,helling", [
+        (90, 270, 0.5, 25),
+        (105, 285, 0.6, 25),
+        (75, 255, 0.3, 25),
+        (90, 270, 0.5, 10),          # plat dak met oost/west-rekken
+    ])
+    def test_herkent_oost_west(self, oost, west, aandeel, helling):
+        """Tweakers 02-12-2026: oost/west kwam als zuid uit."""
+        from custom_components.quatt_stooklijn.analysis.solar_geometry import estimate_pv_planes
+
+        ts, pv = self._uren(oost, west=west, aandeel=aandeel, helling=helling, ruis=0.3)
+        gevonden, _ = estimate_pv_planes(ts, pv, LAT, LON)
+        assert gevonden.azimuth_2 is not None
+        assert gevonden.azimuth_2 - gevonden.azimuth == 180
+        assert gevonden.share_2 == pytest.approx(aandeel, abs=0.1)
+        # De richting binnen oost/west is op ±30° na te bepalen; wat telt is de
+        # vorm van de dag. Die moet in elk seizoen dichter bij de echte liggen
+        # dan zuid (de terugval van vóór de tweevlaks-herkenning).
+        for maand in (12, 3, 6):
+            begin = datetime(2026, maand, 21, 4, tzinfo=timezone.utc).timestamp()
+            el, az, e0 = sun_position(begin + np.arange(0, 16 * 3600, 900.0), LAT, LON)
+            vorm = lambda x: x / x.max()  # noqa: E731
+            echt = vorm(pv_clear_sky(el, az, e0, helling, oost, west, aandeel))
+            geleerd = vorm(pv_clear_sky(el, az, e0, gevonden.tilt, gevonden.azimuth,
+                                        gevonden.azimuth_2, gevonden.share_2))
+            zuid = vorm(pv_clear_sky(el, az, e0, 30, 180))
+            assert np.abs(geleerd - echt).max() <= np.abs(zuid - echt).max() + 0.01
+
+    def test_label(self):
+        from custom_components.quatt_stooklijn.analysis.solar_geometry import PvPlanes
+
+        assert PvPlanes(180.0).label == "180"
+        assert PvPlanes(90.0, 270.0, 0.5, 15.0).label == "90/270 50% 15°"
 
     def test_te_weinig_data(self):
-        from custom_components.quatt_stooklijn.analysis.solar_geometry import estimate_pv_azimuth
+        from custom_components.quatt_stooklijn.analysis.solar_geometry import estimate_pv_planes
 
         ts, pv = self._uren(180, dagen=3)
-        assert estimate_pv_azimuth(ts, pv, LAT, LON) == (None, {})
+        assert estimate_pv_planes(ts, pv, LAT, LON) == (None, {})
+
+
+class TestTweeVlakken:
+    """Heldere-hemel-PV en straling uit PV met twee vlakken."""
+
+    def _zon(self):
+        ts = datetime(2026, 6, 21, 4, tzinfo=timezone.utc).timestamp() + np.arange(0, 16 * 3600, 900.0)
+        return sun_position(ts, LAT, LON)
+
+    def test_gewogen_gemiddelde(self):
+        el, az, e0 = self._zon()
+        o = pv_clear_sky(el, az, e0, 30, 90)
+        w = pv_clear_sky(el, az, e0, 30, 270)
+        assert pv_clear_sky(el, az, e0, 30, 90, 270, 0.3) == pytest.approx(0.7 * o + 0.3 * w)
+        assert pv_clear_sky(el, az, e0, 30, 90, None, 0.3) == pytest.approx(o)
+
+    def test_straling_uit_oost_west_pv(self):
+        """Juiste ligging: halve opbrengst = halve heldere-hemelstraling, de hele dag."""
+        el, az, e0 = self._zon()
+        pv = 0.5 * 4.0 * pv_clear_sky(el, az, e0, 30, 90, 270, 0.5)
+        ghi = ghi_from_pv(pv, el, az, e0, 30, 90, 4.0, 270, 0.5)
+        dag = el > 15
+        assert ghi[dag] == pytest.approx(0.5 * clearsky_ghi(el)[dag], rel=1e-6)

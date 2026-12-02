@@ -161,7 +161,7 @@ Some of these options in more detail:
 
 - **Comfort floor** (default 19 °C) — The lowest indoor temperature you accept. It is the reference for coast time and stored heat, not the target temperature.
 - **Fallback room setpoint** (default 20 °C) — Used only when the thermostat provides no setpoint.
-- **Sun sensor: PV power** (empty by default) — The power of a PV installation (W or kW). It measures the sun locally: the house model learns from it, and the sun forecast is scored against it. The direction of the panels and of the windows is learned from the data, not asked. See [Solar gain correction](#solar-gain-correction).
+- **Sun sensor: PV power** (empty by default) — The power of a PV installation (W or kW). It measures the sun locally: the house model learns from it, and the sun forecast is scored against it. The direction of the panels is learned from the data, not asked; an east/west installation is recognised as such. See [Solar gain correction](#solar-gain-correction).
 - **External throttle entity** (empty by default) — For an external controller that caps the heat pump, such as a tariff-driven helper. Minutes where its value is below 20 are left out of the knee, stooklijn and heat-loss analysis, because a capped heat pump does not follow its natural curve.
 
 ## Data sources
@@ -311,7 +311,7 @@ Entity IDs are `sensor.quatt_warmteanalyse_<name>`, with the names below.
 | `quatt_advies_parameters` | — | Recommended Quatt parameter changes with full detail attributes |
 | `openquatt_balance_point` | °C | Optimal balance point for OpenQuatt |
 | `openquatt_stooklijn` | — | 6 heating curve breakpoints for OpenQuatt |
-| `openquatt_power_house_kalibratie` | — | Advised Power House parameters (cold temp, rated power, zero-power temp) |
+| `openquatt_power_house_kalibratie` | — | Advised Power House parameters (cold temp, rated power, zero-power temp), see [Power House calibration](#power-house-calibration) |
 | `warmtevraag` | W | House heat demand, feeds OpenQuatt's Power House feedforward |
 | `databronnen` | — | Which integration delivers which measurement, with candidates and switch times |
 | `modelvergelijking` | — | Result of the daily 2R2C comparison, with `goedgekeurd_voor_gebruik` (approved for use) and the replay — see [2R2C model](#2r2c-model) |
@@ -420,9 +420,30 @@ Open-Meteo reports radiation as the mean over the *preceding* hour. Up to v0.10.
 
 Horizontal radiation with one fixed factor does not fit all seasons: a low winter sun shines almost straight through vertical glass, a high spring sun hardly. With a **sun sensor** (PV power) the integration also works out how much sun comes through the windows, and the model comparison fits the two-state model on that as well. On the measured house that predicted the room 14–20 % better twelve hours ahead. It only compares; nothing is controlled with it yet.
 
-Nothing about orientation needs to be entered. The direction of the panels is learned once a day from a year of PV statistics: at the right direction, the clear-sky output has the same shape over the whole day. The direction of the windows is learned roughly (east, south-east, south, south-west, west) in the nightly model comparison; finer is not possible, and not needed — on the measured house everything between 135° and 250° predicted equally well. The tilt of the panels is fixed at 30°; 15–35° made no difference.
+Nothing about orientation needs to be entered. The direction of the panels is learned once a day from a year of PV statistics: at the right direction, the clear-sky output has the same shape over the whole day. See [Direction of the panels](#direction-of-the-panels) below. The direction of the windows is learned roughly (east, south-east, south, south-west, west) in the nightly model comparison; finer is not possible, and not needed — on the measured house everything between 135° and 250° predicted equally well. The tilt of the panels is fixed at 30°; 15–35° made no difference.
 
 The house models learn their solar factor on what Open-Meteo reports for the current hour, and that differs from what it forecast for the same hour a few hours earlier. The look-ahead therefore scales the hours ahead to the scale of the current hour (`zon_vooruitblik_factor`, from 60 daylight hours on, limited to 0.7–1.3). It deliberately does not use the measured/forecast factor of the sun forecast sensor: that would lower the sun twice.
+
+#### Direction of the panels
+
+The integration tries two kinds of roof and keeps the one whose clear-sky day fits the measured PV best:
+
+- **One plane**, facing 90–270° (east through south to west) in steps of 15°, at a fixed tilt of 30°. For one plane the tilt hardly matters.
+- **Two planes facing opposite ways** (east/west): the east side at 75–120°, the west side 180° further, a split of 30/70 to 70/30 between the two sides, and a tilt of 15, 25 or 35°. Here the tilt does matter: flat-roof east/west racks (10–15°) give a different day than a pitched roof.
+
+An east/west installation used to come out as south. Its day is broad and flat, which no single plane matches, and south was the least bad fit. Two planes have two extra knobs (split and tilt), so they only win when they fit clearly better: a score below 0.8× the best single plane. On the measured house (south) two planes scored 1.23–1.46×; on simulated roofs with clouds, single planes ≥ 2.1× and east/west ≤ 0.49×. The exact direction within east/west is only known to about ±30° (75/255 to 120/300 fit almost equally well); the split between the sides is sharp. That is enough for what the direction is used for: turning PV output into sunshine.
+
+Until there is enough PV history nothing is learned, and the integration calculates with south (180°). That takes a couple of months in summer, longer in winter when there are fewer sunny hours. The `zonverwachting` sensor shows what is in use:
+
+| Attribute | Description |
+|-----------|-------------|
+| `richting_panelen` | Direction of the (east) plane, ° (90 east · 180 south · 270 west) |
+| `richting_panelen_2` | Direction of the west plane for east/west, otherwise `null` |
+| `aandeel_panelen_2` | Share of the west plane, %, for east/west, otherwise `null` |
+| `helling_panelen` | Tilt used, ° (30 for one plane, learned for east/west) |
+| `richting_panelen_geleerd` | `false` while there is too little PV history and south is assumed |
+
+The Zon card on the dashboard says the same in words.
 
 The `zonverwachting` sensor records, at every fetch, what Open-Meteo expects for the next twelve hours, and later scores that against what came: measured with the sun sensor, or without one against the last forecast for the same hour. That is the groundwork for control that takes the sun of the coming hours into account.
 
@@ -485,7 +506,7 @@ as soon as the room is above setpoint.
 
 The `sensor.quatt_warmteanalyse_quatt_advies_parameters` sensor analyzes your heat pump data and tells you what to change. For a Quatt CiC the stookgrens and rated power are installation settings: they are not in the Quatt app, but your installer or Quatt support can check and change them, so you need to tell them what to ask for. The maximum water temperature is the one setting you can change yourself in the app.
 
-The integration can only compare against a setting it knows. A Quatt CiC does not expose its stookgrens or rated power to Home Assistant, so by default the sensor gives the recommended values only. If you know what is set (ask your installer or Quatt support), enter it under **Settings → Integrations → Quatt Stooklijn → Configure** (*Stookgrens zoals ingesteld in je Quatt* and *Nominaal vermogen bij -10 °C zoals ingesteld*). The advice then becomes "raise/lower from X to Y", and the dashboard marks the value as *handmatig ingevuld*: it is what you typed, so update it when your installer changes something. Leave a field empty to go back to "unknown". With OpenQuatt the stookgrens (`Maximum heating outdoor temperature`) is read, and a difference counts as an adjustment. It uses the same rule as the [Power House calibration](#heat-demand-to-openquatt), so the two never disagree.
+The integration can only compare against a setting it knows. A Quatt CiC does not expose its stookgrens or rated power to Home Assistant, so by default the sensor gives the recommended values only. If you know what is set (ask your installer or Quatt support), enter it under **Settings → Integrations → Quatt Stooklijn → Configure** (*Stookgrens zoals ingesteld in je Quatt* and *Nominaal vermogen bij -10 °C zoals ingesteld*). The advice then becomes "raise/lower from X to Y", and the dashboard marks the value as *handmatig ingevuld*: it is what you typed, so update it when your installer changes something. Leave a field empty to go back to "unknown". With OpenQuatt the stookgrens (`Maximum heating outdoor temperature`) is read, and a difference counts as an adjustment. It uses the same rule as the [Power House calibration](#power-house-calibration), so the two never disagree. The rated power at -10 °C does not exist in OpenQuatt; there the advice reads *"OpenQuatt kent geen nominaal vermogen bij -10°C; zie de Power House-kalibratie"*, and the calibration sensor gives the three numbers that replace it.
 
 The sensor state is one of:
 
@@ -501,7 +522,7 @@ The sensor state is one of:
 | `stookgrens_advies` | Human-readable advice text |
 | `nominaal_vermogen_huidig_w` | Rated power as entered in the options (CiC only); `null` when not entered. No controller exposes it |
 | `nominaal_vermogen_optimaal_w` | Recommended rated power at -10°C, from the measured heat loss |
-| `nominaal_vermogen_bron` | `openquatt` (see the Power House calibration instead), `handmatig` (entered) or `onbekend` |
+| `nominaal_vermogen_bron` | `openquatt` (see the [Power House calibration](#power-house-calibration) instead), `handmatig` (entered) or `onbekend` |
 | `nominaal_vermogen_advies` | Human-readable advice text |
 | `max_water_huidig` | Maximum water temperature as currently set (°C), or `null` if it cannot be read |
 | `max_water_nodig_bij_min10` | Supply temperature the house needs at -10°C, from the measured heat loss. With the emitter model the higher of the emitter model and the fixed 28 °C return: at -10 °C the emitter model is extrapolated beyond what it has seen |
@@ -684,6 +705,42 @@ State = number of breakpoints (6). Attributes:
 **`sensor.quatt_warmteanalyse_mpc_aanbevolen_aanvoertemperatuur`** — Advice *Outdoor temperature + room* (°C), updated with current conditions.
 
 **`sensor.quatt_warmteanalyse_warmtevraag`** — House heat demand (W), see below.
+
+**`sensor.quatt_warmteanalyse_openquatt_power_house_kalibratie`** — Advised Power House settings, see below.
+
+### Power House calibration
+
+A Quatt CiC describes the house with one number: the rated power at -10 °C. OpenQuatt's **Power House** strategy has no such setting. It carries the same straight heat-loss line, but written as three numbers in the firmware:
+
+| OpenQuatt setting | Symbol | What it means |
+|---|---|---|
+| *Maximum heating outdoor temperature* | T0 | Outdoor temperature at which the house needs no heat (the stookgrens) |
+| *House cold temp* | Tc | Outdoor temperature at which the heat pump(s) must run at full power |
+| *Rated maximum house power* | Pr | Heat demand at Tc |
+
+The firmware computes `x = clamp((T0 − T_outdoor) / (T0 − Tc), 0, 1)` and asks `Pr × x`. Two things follow from that:
+
+- **Pr does not shape the heating curve.** It drops out of the demand (`20 × P / Pr` = `20 × x`); it only scales how strongly the room feedback (`Kp × error`) counts and where the demand saturates. The knobs that set the curve are **T0 and Tc**.
+- **Tc is not a design temperature** but the point where the house's heat demand meets what the heat pump can still deliver. The integration measures both lines: the heat loss (`UA × (T0 − T_outdoor)`) and the capacity curve below the knee. Their crossing is Tc; Pr is then `UA × (T0 − Tc)`. Without a usable capacity curve the knee power is used as a flat capacity (`capaciteitsbron` says which).
+
+The three belong together: change T0 and Tc and Pr shift with it. The sensor therefore computes Tc and Pr against the T0 that is set in OpenQuatt. Only when that T0 sits so far from the measured balance point that the feedforward asks too little or too much by more than one knob step on every heating day (`stookgrens_afwijking_w`) does it advise a new T0, with Tc and Pr recomputed for it. Change the three together.
+
+State: `model is gekalibreerd`, `N aanpassing(en) aanbevolen`, `OpenQuatt niet gevonden` or `onvoldoende data`. An adjustment counts from 0.5 °C (T0, Tc) or 250 W (Pr), the knob step. Attributes:
+
+| Attribute | Description |
+|-----------|-------------|
+| `zero_power_temp` / `cold_temp` / `rated_power` | Advised T0 (°C), Tc (°C), Pr (W), rounded to the knob steps |
+| `*_huidig` | What is set in OpenQuatt now |
+| `*_entity` | The OpenQuatt number entity for each, found automatically, for use in an automation |
+| `zero_power_temp_bron` | `regelaar` (T0 taken over from OpenQuatt) or `meting` (measured balance point advised) |
+| `balanspunt_gemeten` | The measured balance point, °C |
+| `stookgrens_afwijking_w` | What the set T0 costs: W too little (positive) or too much (negative) on every heating day |
+| `capaciteitsbron` | `capaciteitscurve` or `knie` |
+| `vollast_vermogen_w` | Unrounded heat demand at Tc, for checking |
+
+On the dashboard the *OpenQuatt* block on the Advies view shows the table *Power House-kalibratie* with *Nu* and *Advies* per setting. **The sensor writes nothing**: these numbers go straight into the controller's house model, and that is a deliberate step, not a ticking timer. Set them in OpenQuatt yourself, or use the `*_entity` attributes in an automation.
+
+The calibration matters most when OpenQuatt runs on its own house model. With the [heat demand route](#heat-demand-to-openquatt) the measured demand replaces the feedforward; Pr still sets the saturation and the weight of the room feedback.
 
 ### Heat demand to OpenQuatt
 

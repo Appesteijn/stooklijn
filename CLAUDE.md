@@ -678,3 +678,21 @@ het eigen maximum, en niemand kon zien waarom.
   meldt de services af zodra dat leeg is.
 - Wie een nieuwe knop gaat schrijven, logt via dezelfde weg. De
   diagnostics-export (`diagnostics.py`) neemt de buffer mee.
+
+## Panelen: één vlak of oost/west, niet meer
+
+`estimate_pv_planes` (Tweakers 02-12-2026: oost/west kwam als zuid uit). Naast
+één vlak (90–270°, 30°) twee vlakken tegenover elkaar: oost 75–120°, aandeel
+west 30–70 %, helling 15/25/35°. Twee vlakken winnen alleen onder
+`PV_EAST_WEST_MAX_RATIO` (0,8) × de beste enkele.
+
+- **Helling meenemen bij oost/west.** Met alleen 30° zwierf de richting bij een
+  plat dak en bij 25°, en was de dagvorm in december slechter dan zuid.
+- **Geen 60° als oostkandidaat.** Met alleen voorjaarsdata won 60/240 soms;
+  op 1.350 nagebootste gevallen 10× slechter dan zuid met 60°, 5× zonder.
+- **Toets op de dagvorm, niet op de hoek.** Binnen oost/west scoren 75/255 tot
+  120/300 bijna gelijk; het aandeel is scherp. Wat telt is dat de geleerde
+  dag in dec/mrt/jun dichter bij de echte ligt dan zuid.
+- Testhuis (zuid, PV dec 2025–mei 2026): tweevlaks 1,23–1,46× de enkele,
+  blijft zuid. Meer dan twee vlakken of vrije combinaties: niet gebouwd, meer
+  knoppen geven meer kans op een vals oost/west.

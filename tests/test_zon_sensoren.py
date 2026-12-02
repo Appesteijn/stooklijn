@@ -116,6 +116,12 @@ class TestBewaardePVSchaal:
         s.pv_azimuth = 195.0
         assert s.solar_orientation.pv_azimuth == 195
 
+    def test_geleerd_oost_west_wordt_gebruikt(self):
+        s = _mpc(pv=0)
+        s.pv_azimuth, s.pv_azimuth_2, s.pv_share_2 = 90.0, 270.0, 0.4
+        o = s.solar_orientation
+        assert (o.pv_azimuth, o.pv_azimuth_2, o.pv_share_2) == (90, 270, 0.4)
+
     def test_oude_raamrichting_in_de_opties_doet_niets(self):
         """beta.18–19 had een optie window_azimuth; een oude waarde mag niets breken."""
         o = _mpc(pv=0, options={"window_azimuth": 180}).solar_orientation
@@ -140,13 +146,13 @@ class TestRichtingPanelenLeren:
         s.hass.async_add_executor_job = executor
         return s, calls
 
-    def _jaar(self, richting=195):
+    def _jaar(self, richting=195, west=None, aandeel=0.0):
         start = datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()
         ts = np.arange(start, start + 200 * 86400, 3600.0)
         el, az, e0 = sun_position(ts + 1800, 52.37, 4.90)
         rng = np.random.default_rng(3)
         k = np.repeat(rng.choice([1.0, 0.5, 0.1], size=200), 24)
-        pv = 4.0 * k * pv_clear_sky(el, az, e0, 30, richting)
+        pv = 4.0 * k * pv_clear_sky(el, az, e0, 30, richting, west, aandeel)
         return list(zip(ts.tolist(), pv.tolist()))
 
     def test_leert_en_onthoudt(self, monkeypatch):
@@ -158,6 +164,17 @@ class TestRichtingPanelenLeren:
         assert calls[0][1] == pytest.approx(365 * 86400)
         asyncio.run(s.async_learn_pv_orientation())
         assert len(calls) == 1            # binnen een etmaal niet opnieuw
+
+    def test_leert_oost_west(self, monkeypatch):
+        import asyncio
+
+        s, _ = self._sensor(monkeypatch, self._jaar(90, 270, 0.5))
+        asyncio.run(s.async_learn_pv_orientation())
+        assert s.pv_azimuth_2 == s.pv_azimuth + 180
+        assert s.pv_share_2 == pytest.approx(0.5, abs=0.1)
+        o = s.solar_orientation
+        assert o.pv_azimuth_2 == s.pv_azimuth_2
+        assert o.pv_tilt == s.pv_tilt_2 in (15, 25, 35)
 
     def test_te_weinig_data_houdt_zuid(self, monkeypatch):
         import asyncio

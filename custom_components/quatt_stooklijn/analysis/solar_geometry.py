@@ -24,6 +24,8 @@ Hoeken in graden. Azimut 0 = noord, 90 = oost, 180 = zuid, 270 = west.
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 
 #: Gemiddelde transmissie van diffuus licht door dubbel glas, relatief aan
@@ -158,9 +160,26 @@ PV_SCALE_MIN_ELEVATION = 15.0
 PV_SCALE_WINTER_ELEVATION = 10.0
 
 
-def pv_clear_sky(elevation, azimuth, e0, pv_tilt: float, pv_azimuth: float) -> np.ndarray:
-    """Straling op het paneelvlak bij heldere hemel, W/m²."""
-    return plane_irradiance(clearsky_ghi(elevation), elevation, azimuth, e0, pv_tilt, pv_azimuth)
+def pv_clear_sky(
+    elevation,
+    azimuth,
+    e0,
+    pv_tilt: float,
+    pv_azimuth: float,
+    pv_azimuth_2: float | None = None,
+    share_2: float = 0.0,
+) -> np.ndarray:
+    """Straling op het paneelvlak bij heldere hemel, W/m².
+
+    Met ``pv_azimuth_2`` liggen de panelen op twee vlakken (oost/west): dan
+    het gewogen gemiddelde, met ``share_2`` als aandeel van het tweede vlak.
+    """
+    ghi = clearsky_ghi(elevation)
+    cs = plane_irradiance(ghi, elevation, azimuth, e0, pv_tilt, pv_azimuth)
+    if pv_azimuth_2 is None or share_2 <= 0.0:
+        return cs
+    cs2 = plane_irradiance(ghi, elevation, azimuth, e0, pv_tilt, pv_azimuth_2)
+    return (1.0 - share_2) * cs + share_2 * cs2
 
 
 def estimate_pv_scale(
@@ -192,6 +211,8 @@ def ghi_from_pv(
     pv_tilt: float,
     pv_azimuth: float,
     scale: float,
+    pv_azimuth_2: float | None = None,
+    share_2: float = 0.0,
 ) -> np.ndarray:
     """Horizontale straling afgeleid uit PV-opbrengst, W/m².
 
@@ -201,7 +222,7 @@ def ghi_from_pv(
     """
     pv = np.asarray(pv_w, dtype=float)
     el = np.asarray(elevation, dtype=float)
-    cs = pv_clear_sky(el, azimuth, e0, pv_tilt, pv_azimuth)
+    cs = pv_clear_sky(el, azimuth, e0, pv_tilt, pv_azimuth, pv_azimuth_2, share_2)
     with np.errstate(invalid="ignore", divide="ignore"):
         kc = np.where(cs > 20.0, pv / (scale * cs), 0.0)
     kc = np.clip(kc, 0.0, 1.15)
@@ -215,46 +236,130 @@ def ghi_from_pv(
 PV_TILT_ASSUMED = 30.0
 #: Kandidaten voor de richting van de panelen (azimut, stappen van 15°).
 PV_AZIMUTH_CANDIDATES = tuple(range(90, 271, 15))
+#: Kandidaten voor twee vlakken: het oostelijke vlak (75–120°), het westelijke
+#: ligt er recht tegenover (zadeldak of oost/west-opstelling op een plat dak).
+#: Zonder 60°: met alleen voorjaarsdata won 60/240 soms (de zon komt dan op
+#: rond 50°), en die vorm was in december slechter dan zuid. Op een raster van
+#: 1.350 nagebootste gevallen (9 opstellingen, 10–45°, 5 meetperiodes, dec/mrt/
+#: jun) was de geleerde dagvorm met 60° 10× slechter dan zuid, zonder 5×, bij
+#: dezelfde mediane winst (0,17). Wat overblijft: plat dak in december
+#: (0,01 verschil) en 45° met alleen voorjaarsdata (buiten de hellingen hieronder).
+PV_EAST_WEST_CANDIDATES = tuple(range(75, 121, 15))
+#: Aandeel van het westelijke vlak in het totaal.
+PV_EAST_WEST_SHARES = (0.3, 0.4, 0.5, 0.6, 0.7)
+#: Hellingen voor twee vlakken: oost/west op een plat dak ligt vaak op 10–15°,
+#: op een zadeldak rond 25–45°. Bij één vlak doet de helling er nauwelijks toe
+#: (``PV_TILT_ASSUMED``); bij oost/west wel. Met alleen 30° zwierf de richting
+#: bij een plat dak en bij 25° alle kanten op, en kwam de dagvorm in december
+#: slechter uit dan met zuid. Met 15/25/35° is hij op nagebootste daken van
+#: 10–45° nergens slechter dan zuid, en meestal 2–3× beter.
+PV_EAST_WEST_TILTS = (15.0, 25.0, 35.0)
+#: Twee vlakken moeten de beste enkele richting duidelijk verslaan, want ze
+#: hebben er twee knoppen (aandeel, helling) bij. Gemeten (02-12-2026): op het
+#: testhuis (zuid, dec–mei) scoorde de beste tweevlaks-kandidaat 1,23–1,46× de
+#: enkele; op nagebootste daken met wolken zuid/ZO/ZW/O/W ≥ 2,1×, oost/west
+#: (10–25°, 60–365 dagen, met uurruis) ≤ 0,49×. De richting binnen oost/west is
+#: op ±30° na te bepalen (75/255 tot 120/300 scoren dicht bij elkaar), het
+#: aandeel wel scherp; voor de vorm van de dag is dat genoeg.
+PV_EAST_WEST_MAX_RATIO = 0.8
 #: Minimaal aantal (maand, uur)-vakken met genoeg zonnige uren voor een uitspraak.
 PV_ORIENTATION_MIN_CELLS = 20
 _CELL_MIN_HOURS = 8
 
 
-def estimate_pv_azimuth(
-    hour_start_ts: np.ndarray, pv_w: np.ndarray, lat: float, lon: float
-) -> tuple[float | None, dict[int, float]]:
-    """Richting van de panelen uit uurgemiddelden van de PV-opbrengst.
+class PvPlanes(NamedTuple):
+    """Geleerde ligging van de panelen: één vlak, of twee tegenover elkaar."""
 
-    Bij de juiste richting is PV / PV-bij-heldere-hemel op heldere momenten over
+    azimuth: float
+    azimuth_2: float | None = None
+    share_2: float = 0.0
+    tilt: float = 30.0
+
+    @property
+    def label(self) -> str:
+        if self.azimuth_2 is None:
+            return f"{self.azimuth:.0f}"
+        return (f"{self.azimuth:.0f}/{self.azimuth_2:.0f} {round(self.share_2 * 100)}% "
+                f"{self.tilt:.0f}°")
+
+
+def _flatness(cs: np.ndarray, pv: np.ndarray, el: np.ndarray, cell: np.ndarray) -> float | None:
+    """Spreiding (std/gemiddelde) van de heldere-hemel-omhullende over de dag.
+
+    None als er te weinig bruikbare (maand, uur)-vakken zijn.
+    """
+    ok = (el > 10.0) & (cs > 100.0) & np.isfinite(pv) & (pv > 0)
+    if ok.sum() < PV_ORIENTATION_MIN_CELLS * _CELL_MIN_HOURS:
+        return None
+    r = pv[ok] / cs[ok]
+    c_ok = cell[ok]
+    env = []
+    for c in np.unique(c_ok):
+        sel = c_ok == c
+        if sel.sum() >= _CELL_MIN_HOURS:
+            env.append(np.percentile(r[sel], 95))
+    if len(env) < PV_ORIENTATION_MIN_CELLS:
+        return None
+    env = np.array(env)
+    return round(float(np.std(env) / np.mean(env)), 4)
+
+
+def estimate_pv_planes(
+    hour_start_ts: np.ndarray, pv_w: np.ndarray, lat: float, lon: float
+) -> tuple[PvPlanes | None, dict[str, float]]:
+    """Ligging van de panelen uit uurgemiddelden van de PV-opbrengst.
+
+    Bij de juiste ligging is PV / PV-bij-heldere-hemel op heldere momenten over
     de hele dag even groot. Per (maand, uur van de dag) wordt de heldere-hemel-
-    omhullende genomen (95e percentiel), en de richting gekozen waarbij die
+    omhullende genomen (95e percentiel), en de ligging gekozen waarbij die
     omhullende het vlakst is. Op het gemeten huis gaf dit 180°, gelijk aan de
     opgave van de omvormer; met alleen een herfst aan data 210°.
 
-    Retourneert ``(azimut of None, {kandidaat: spreiding})``. None met te weinig
-    data; dan rekent de rest met 180°.
+    Eerst één vlak (90–270°). Een oost/west-opstelling past daar niet in: die
+    geeft een brede, platte dag, en dan won zuid als minst slechte (Tweakers
+    02-12-2026). Daarom ook twee vlakken tegenover elkaar, met het aandeel van
+    het westelijke vlak als tweede knop. Die winnen alleen als ze duidelijk
+    beter zijn (``PV_EAST_WEST_MAX_RATIO``); meer dan twee vlakken niet.
+
+    Retourneert ``(ligging of None, {kandidaat: spreiding})``. None met te
+    weinig data; dan rekent de rest met 180°.
     """
     ts = np.asarray(hour_start_ts, dtype=float) + 1800.0
     pv = np.asarray(pv_w, dtype=float)
     el, az, e0 = sun_position(ts, lat, lon)
     month = ((ts // 86400 + 4) % 365.25 // 30.44).astype(int)   # ruwe maand, volstaat
     hour = ((ts % 86400) // 3600).astype(int)
-    scores: dict[int, float] = {}
+    cell = month * 24 + hour
+    ghi = clearsky_ghi(el)
+    planes: dict[tuple[float, float], np.ndarray] = {}
+
+    def plane(a: float, tilt: float = PV_TILT_ASSUMED) -> np.ndarray:
+        if (a, tilt) not in planes:
+            planes[(a, tilt)] = plane_irradiance(ghi, el, az, e0, tilt, a)
+        return planes[(a, tilt)]
+
+    scores: dict[str, float] = {}
+    single: dict[PvPlanes, float] = {}
     for cand in PV_AZIMUTH_CANDIDATES:
-        cs = pv_clear_sky(el, az, e0, PV_TILT_ASSUMED, cand)
-        ok = (el > 10.0) & (cs > 100.0) & np.isfinite(pv) & (pv > 0)
-        if ok.sum() < PV_ORIENTATION_MIN_CELLS * _CELL_MIN_HOURS:
+        score = _flatness(plane(float(cand)), pv, el, cell)
+        if score is None:
             return None, {}
-        r = pv[ok] / cs[ok]
-        cell = month[ok] * 24 + hour[ok]
-        env = []
-        for c in np.unique(cell):
-            sel = cell == c
-            if sel.sum() >= _CELL_MIN_HOURS:
-                env.append(np.percentile(r[sel], 95))
-        if len(env) < PV_ORIENTATION_MIN_CELLS:
-            return None, {}
-        env = np.array(env)
-        scores[cand] = round(float(np.std(env) / np.mean(env)), 4)
-    best = min(scores, key=scores.get)
-    return float(best), scores
+        p = PvPlanes(float(cand))
+        single[p] = scores[p.label] = score
+    double: dict[PvPlanes, float] = {}
+    for tilt in PV_EAST_WEST_TILTS:
+        for east in PV_EAST_WEST_CANDIDATES:
+            west = float(east + 180)
+            for share in PV_EAST_WEST_SHARES:
+                cs = (1.0 - share) * plane(float(east), tilt) + share * plane(west, tilt)
+                score = _flatness(cs, pv, el, cell)
+                if score is None:
+                    continue
+                p = PvPlanes(float(east), west, share, tilt)
+                double[p] = scores[p.label] = score
+    best = min(single, key=single.get)
+    if double:
+        best2 = min(double, key=double.get)
+        if double[best2] < PV_EAST_WEST_MAX_RATIO * single[best]:
+            best = best2
+    return best, scores

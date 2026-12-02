@@ -1273,7 +1273,11 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         # Geleerd, niet ingesteld: richting van de panelen (uit een jaar
         # PV-statistiek).
         self.pv_azimuth: float | None = None
-        self.pv_azimuth_scores: dict[int, float] = {}
+        # Tweede vlak bij oost/west; None bij één vlak.
+        self.pv_azimuth_2: float | None = None
+        self.pv_share_2: float = 0.0
+        self.pv_tilt_2: float | None = None   # helling bij oost/west
+        self.pv_azimuth_scores: dict[str, float] = {}
         self._pv_orientation_at: datetime | None = None
         # De laatste PV-schaal die met de zon boven 15° bepaald is, per
         # zonnesensor; zie analysis/solar_input.measured_ghi. Bewaard, want rond
@@ -1915,7 +1919,7 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         """
         import numpy as np
 
-        from .analysis.solar_geometry import clearsky_ghi, pv_clear_sky, sun_position
+        from .analysis.solar_geometry import clearsky_ghi, sun_position
 
         where = self.solar_orientation
         entity = self.pv_power_entity
@@ -1926,7 +1930,7 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                 if hourly:
                     mids = np.array([h for h, _ in hourly], dtype=float) + 1800.0
                     el, az, e0 = sun_position(mids, where.lat, where.lon)
-                    cs = pv_clear_sky(el, az, e0, where.pv_tilt, where.pv_azimuth) * scale
+                    cs = where.pv_clear_sky(el, az, e0) * scale
                     out = {float(h): w / float(c) for (h, w), c in zip(hourly, cs) if c > 150.0}
                     if out:
                         return out, "zonnesensor"
@@ -1969,18 +1973,22 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         """Waar het huis staat en waar de panelen naar wijzen.
 
         De panelen worden geleerd; zolang dat niet gelukt is geldt zuid.
-        De helling van de panelen staat vast: uit de data nauwelijks te
-        bepalen, en op het gemeten huis maakte 15–35° geen verschil.
+        Bij één vlak staat de helling vast: uit de data nauwelijks te bepalen,
+        en op het gemeten huis maakte 15–35° geen verschil. Bij oost/west
+        wordt hij wel geleerd (15, 25 of 35°), want daar bepaalt hij de vorm.
         """
         from .analysis.solar_geometry import PV_TILT_ASSUMED
 
         return Orientation(
             lat=float(self.hass.config.latitude),
             lon=float(self.hass.config.longitude),
-            pv_tilt=PV_TILT_ASSUMED,
+            # Bij oost/west de geleerde helling, bij één vlak de vaste.
+            pv_tilt=float(getattr(self, "pv_tilt_2", None) or PV_TILT_ASSUMED),
             pv_azimuth=float(
                 getattr(self, "pv_azimuth", None) or DEFAULT_ORIENTATION_AZIMUTH
             ),
+            pv_azimuth_2=getattr(self, "pv_azimuth_2", None),
+            pv_share_2=float(getattr(self, "pv_share_2", 0.0) or 0.0),
         )
 
     async def async_learn_pv_orientation(self) -> None:
@@ -1990,7 +1998,7 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         rekenen. Mislukt het, of is er te weinig data, dan blijft de vorige
         uitkomst (of zuid) staan.
         """
-        from .analysis.solar_geometry import estimate_pv_azimuth
+        from .analysis.solar_geometry import estimate_pv_planes
 
         entity = self.pv_power_entity
         if not entity:
@@ -2009,15 +2017,18 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                 return
             ts = [h[0] for h in hourly]
             pv = [h[1] for h in hourly]
-            azimuth, scores = await self.hass.async_add_executor_job(
-                estimate_pv_azimuth, ts, pv,
+            planes, scores = await self.hass.async_add_executor_job(
+                estimate_pv_planes, ts, pv,
                 float(self.hass.config.latitude), float(self.hass.config.longitude),
             )
         except Exception:
             _LOGGER.warning("Richting van de panelen leren mislukt", exc_info=True)
             return
-        if azimuth is not None:
-            self.pv_azimuth = azimuth
+        if planes is not None:
+            self.pv_azimuth = planes.azimuth
+            self.pv_azimuth_2 = planes.azimuth_2
+            self.pv_share_2 = planes.share_2
+            self.pv_tilt_2 = planes.tilt if planes.azimuth_2 is not None else None
             self.pv_azimuth_scores = scores
 
     def _record_solar_forecast(self, times: list[str], values: list) -> None:
@@ -3829,6 +3840,10 @@ class QuattSolarForecastSensor(
             return
         finally:
             self._running = False
+        # False = nog te weinig PV-historie; dan wordt met zuid gerekend.
+        self._score["richting_panelen_geleerd"] = (
+            getattr(self._mpc, "pv_azimuth", None) is not None if entity else None
+        )
         if (entity and self._score.get("pv_schaal_bron") == SCALE_MEASURED
                 and self._score.get("pv_schaal") is not None):
             self._mpc.remember_pv_scale(entity, self._score["pv_schaal"])
@@ -3891,6 +3906,13 @@ def _score_solar_forecast(log, rows, entity, where, hourly, now, tz, saved_scale
         "pv_schaal": round(scale, 2) if scale is not None else None,
         "pv_schaal_bron": source,
         "richting_panelen": where.pv_azimuth if entity else None,
+        # Oost/west: het westelijke vlak en zijn aandeel (%); None bij één vlak.
+        "richting_panelen_2": where.pv_azimuth_2 if entity else None,
+        "helling_panelen": where.pv_tilt if entity else None,
+        "aandeel_panelen_2": (
+            round(where.pv_share_2 * 100) if entity and where.pv_azimuth_2 is not None
+            else None
+        ),
         "reden": reden,
         "vandaag": vandaag,
     }

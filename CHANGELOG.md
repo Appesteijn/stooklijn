@@ -3,6 +3,26 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.26 — 2026-12-02
+
+- **Oost/west-panelen worden herkend** (Tweakers 02-12). De richting van de
+  panelen werd geleerd als één dakvlak; een oost/west-opstelling kwam dan als
+  zuid (180°) uit, omdat geen enkel vlak die brede, platte dag past. Nu probeert
+  de integratie ook twee vlakken tegenover elkaar, met de verdeling over de
+  twee kanten en de helling (15, 25 of 35°) erbij. Twee vlakken winnen alleen
+  als ze duidelijk beter passen, zodat een zuiddak zuid blijft. De PV-meting
+  wordt daarmee bij oost/west goed omgerekend naar zon.
+- **Zonverwachting laat zien wat er geleerd is.** Nieuwe attributen
+  `richting_panelen_2`, `aandeel_panelen_2`, `helling_panelen` en
+  `richting_panelen_geleerd`. De Zon-kaart zegt "oost/west: 105° en 285°,
+  40/60 %", en meldt het als er nog te weinig PV-historie is en met zuid
+  gerekend wordt. Tot nu toe stond daar altijd "geleerd", ook bij de
+  standaardwaarde.
+- **README: Power House-kalibratie uitgelegd** (Tweakers 02-12). Wat
+  stookgrens (T0), House cold temp (Tc) en Rated maximum house power (Pr)
+  betekenen, waarom OpenQuatt geen nominaal vermogen bij −10 °C kent, en waar
+  het advies voor de drie staat.
+
 ## v0.10.7-beta.25 — 2026-12-01
 
 - **Diagnostics-export: balanspuntcorrectie als waarden.** In beta.24 stond
