@@ -44,6 +44,7 @@ class TestSwitchPublishesLevel:
     def test_level_in_hass_data(self):
         """Het actieve niveau belandt in hass.data, per entry gescheiden."""
         sw = _make_switch()
+        sw._is_on = True
         sw._current_level_idx = _SOUND_LEVELS.index("silent")
 
         with patch("custom_components.quatt_stooklijn.switch.async_dispatcher_send"):
@@ -54,6 +55,7 @@ class TestSwitchPublishesLevel:
     def test_signal_carries_level(self):
         """Het dispatcher-signaal is per entry en draagt het niveau mee."""
         sw = _make_switch(entry_id="andere_entry")
+        sw._is_on = True
         sw._current_level_idx = _SOUND_LEVELS.index("library")
 
         with patch(
@@ -64,6 +66,41 @@ class TestSwitchPublishesLevel:
         send.assert_called_once_with(
             sw.hass, SIGNAL_SOUND_LEVEL.format("andere_entry"), "library"
         )
+
+
+    def test_off_publishes_none(self):
+        """Met de sturing uit kiest de integratie geen niveau.
+
+        De index staat dan op het ingestelde maximum, niet op wat de CiC heeft
+        (Tweakers 02-12-2026: sensor ``normal``, CiC ``silent``).
+        """
+        sw = _make_switch()
+        sw._is_on = False
+        sw._current_level_idx = _SOUND_LEVELS.index("normal")
+
+        with patch(
+            "custom_components.quatt_stooklijn.switch.async_dispatcher_send"
+        ) as send:
+            sw.async_write_ha_state()
+
+        assert sw.hass.data[DOMAIN]["test_entry_sound_level"] is None
+        send.assert_called_once_with(
+            sw.hass, SIGNAL_SOUND_LEVEL.format("test_entry"), None
+        )
+
+    def test_turn_off_publishes_none(self):
+        """Het uitzetten zelf zet de spiegel op leeg, niet op het maximum."""
+        sw = _make_switch()
+        sw._is_on = True
+        sw._current_level_idx = _SOUND_LEVELS.index("silent")
+        sw._async_restore_originals = MagicMock(side_effect=lambda *_: asyncio.sleep(0))
+
+        with patch(
+            "custom_components.quatt_stooklijn.switch.async_dispatcher_send"
+        ) as send:
+            _run(sw.async_turn_off())
+
+        assert send.call_args[0][2] is None
 
 
 class TestSensorReadsLevel:
@@ -93,6 +130,27 @@ class TestSensorReadsLevel:
         _run(sensor.async_added_to_hass())
 
         assert sensor.state is None
+        assert sensor.available is False
+
+    def test_available_with_level(self):
+        """Met een niveau van de sturing is de sensor beschikbaar."""
+        sensor = self._make_sensor({DOMAIN: {"test_entry_sound_level": "silent"}})
+
+        _run(sensor.async_added_to_hass())
+
+        assert sensor.available is True
+
+    def test_switch_off_makes_unavailable(self):
+        """Gaat de sturing uit, dan wordt de sensor niet beschikbaar in plaats
+        van op het laatste niveau te blijven hangen."""
+        sensor = self._make_sensor({DOMAIN: {"test_entry_sound_level": "silent"}})
+        _run(sensor.async_added_to_hass())
+
+        sensor._handle_level(None)
+
+        assert sensor.available is False
+        assert sensor.state is None
+        sensor.async_write_ha_state.assert_called_once()
 
     def test_signal_updates_state(self):
         """Een binnenkomend signaal werkt de state bij."""

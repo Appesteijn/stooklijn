@@ -869,9 +869,14 @@ class QuattSoundLevelSwitch(SwitchEntity, RestoreEntity):
         De spiegelsensor leest niet mee op een hardcoded entity-ID maar krijgt
         het niveau hier aangereikt; hass.data houdt de laatste waarde vast voor
         een sensor die later wordt toegevoegd dan deze switch.
+
+        Met de sturing uit gaat er ``None`` mee: dan kiest de integratie geen
+        niveau, en de index staat op het ingestelde maximum, niet op wat de
+        CiC heeft. Tot v0.10.7-beta.26 bleef de sensor daarop hangen (Tweakers
+        02-12-2026: sensor ``normal``, CiC de hele dag ``silent``).
         """
         super().async_write_ha_state()
-        level = _SOUND_LEVELS[self._current_level_idx]
+        level = _SOUND_LEVELS[self._current_level_idx] if self._is_on else None
         self.hass.data.setdefault(DOMAIN, {})[
             f"{self._entry.entry_id}_sound_level"
         ] = level

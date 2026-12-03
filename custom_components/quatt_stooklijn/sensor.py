@@ -6011,6 +6011,10 @@ class QuattSoundLevelSensor(SensorEntity):
     laatste waarde vast in hass.data. Zo hangt deze sensor niet aan een vaste
     entity-ID van de switch (die de gebruiker kan hernoemen) en maakt het niet
     uit welke van de twee platforms als eerste wordt opgezet.
+
+    Het is het niveau dat de sturing kiest, geen uitlezing van de CiC. Staat
+    de sturing uit, dan is de sensor niet beschikbaar; de echte stand staat
+    dan in de attributen ``cic_day`` / ``cic_night`` van de switch.
     """
 
     _attr_has_entity_name = True
@@ -6030,6 +6034,10 @@ class QuattSoundLevelSensor(SensorEntity):
     def state(self) -> str | None:
         return self._level
 
+    @property
+    def available(self) -> bool:
+        return self._level is not None
+
     async def async_added_to_hass(self) -> None:
         self._level = self.hass.data.get(DOMAIN, {}).get(
             f"{self._entry_id}_sound_level"
@@ -6043,7 +6051,7 @@ class QuattSoundLevelSensor(SensorEntity):
         )
 
     @callback
-    def _handle_level(self, level: str) -> None:
+    def _handle_level(self, level: str | None) -> None:
         self._level = level
         self.async_write_ha_state()
 

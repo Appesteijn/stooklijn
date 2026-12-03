@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **Soundslider-sensor niet beschikbaar als de sturing uit staat** (Tweakers
+  02-12). De sensor toont het niveau dat de SoundSlider-sturing kiest, geen
+  uitlezing van de CiC. Na het uitzetten bleef hij op het ingestelde maximum
+  (`normal`) staan, terwijl de CiC de hele dag `silent` had. Nu wordt hij
+  'niet beschikbaar' zodra de sturing uit gaat. De echte stand van de CiC staat
+  in de attributen `cic_day` en `cic_night` van de switch Soundslider-sturing.
+
 ## v0.10.7-beta.26 — 2026-12-02
 
 - **Oost/west-panelen worden herkend** (Tweakers 02-12). De richting van de
