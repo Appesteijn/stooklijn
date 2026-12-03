@@ -3,7 +3,7 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## Nog niet uitgebracht
+## v0.10.7-beta.27 — 2026-12-03
 
 - **Soundslider-sensor niet beschikbaar als de sturing uit staat** (Tweakers
   02-12). De sensor toont het niveau dat de SoundSlider-sturing kiest, geen
