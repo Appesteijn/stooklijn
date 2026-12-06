@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **COP vs Buitentemperatuur: de laatste drie dagen in oranje** (Tweakers
+  06-12). Wie een instelling verandert, ziet zo meteen waar de dagen erna in
+  de puntenwolk vallen. De lopende dag telt niet mee: de analyse van 06:30
+  bevat daarvan pas een paar uur. Of een wijziging echt iets doet, zegt de
+  COP-prestatie met een startdatum voor de vergelijking; drie punten zeggen
+  vooral iets over het weer.
+
 ## v0.10.7-beta.27 — 2026-12-03
 
 - **Soundslider-sensor niet beschikbaar als de sturing uit staat** (Tweakers

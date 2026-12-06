@@ -461,6 +461,7 @@ views:
                 size:
                   - 4
                   - 0
+                  - 7
               legend:
                 position: bottom
             series:
@@ -519,6 +520,29 @@ views:
                   pts.push([now - (20 - maxT) * 3600000, null]);
 
                   return pts;
+              - entity: sensor.quatt_warmteanalyse_cop_prestatie
+                name: Laatste 3 dagen
+                extend_to: false
+                show:
+                  legend_value: false
+                color: "#FB8C00"
+                type: line
+                stroke_width: 0
+                data_generator: >
+                  const attrs =
+                  hass.states['sensor.quatt_warmteanalyse_cop_prestatie']?.attributes
+                  || {};
+
+                  const analysed =
+                  hass.states['sensor.quatt_warmteanalyse_last_analysis']?.state
+                  || '9999';
+
+                  const now = Date.now(), d = [...(attrs.stookdagen ||
+                  [])].filter(p => p.cop > 0 && p.temp < 20 && p.date <
+                  analysed).sort((a, b) => a.date < b.date ? -1 :
+                  1).slice(-3).sort((a, b) => a.temp - b.temp);
+
+                  return d.map(p => [now - (20 - p.temp) * 3600000, p.cop]);
             grid_options:
               columns: full
               rows: auto
