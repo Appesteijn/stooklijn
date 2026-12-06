@@ -3,7 +3,7 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## Nog niet uitgebracht
+## v0.10.7-beta.29 — 2026-12-06
 
 - **Geen te laag plafond meer vlak na een start** (Tweakers 06-12). Na een
   stilstand is de retour eerst het water dat in de leidingen stilstond, en dan
