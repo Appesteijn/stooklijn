@@ -443,6 +443,14 @@ async def async_fetch_quatt_insights(
     4. Merge: API daily data overwrites recorder data where available
     """
     cache = await _get_cache(hass)
+    if use_cloud and not hass.config_entries.async_entries("quatt"):
+        # Een andere warmtepomp dan een Quatt: er is geen cloud om te vragen.
+        # Zonder deze stop gaf elke analyse 30 waarschuwingen "Failed to fetch
+        # Quatt data". Op de config entry, niet op de service: die bestaat pas
+        # als de Quatt-integratie geladen is, en bij het opstarten kan de
+        # analyse eerder zijn.
+        _LOGGER.debug("Geen Quatt-integratie: cloud overgeslagen, alleen recorder")
+        use_cloud = False
     # Wat de gebruiker zelf instelde, vóór de detectie het invult (stap 7).
     configured_power, configured_power_input = power_entity, power_input_entity
 

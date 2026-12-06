@@ -177,12 +177,14 @@
               "quatt_start_date": "Start date (YYYY-MM-DD)",
               "performance_baseline_date": "Date of your change (YYYY-MM-DD)",
               "quatt_cloud_enabled": "Use Quatt cloud",
+              "min_modulation_w": "Lowest heat pump output (W)",
               "eos_throttle_entity": "External limiter"
             },
             "data_description": {
               "quatt_start_date": "The heating history is analysed from this date: heat loss, heating curve and knee point.",
               "performance_baseline_date": "Did you change something in the control? Then the efficiency measure freezes its norm on everything before it and tests the days after against it. Empty = the last 30 heating days.",
               "quatt_cloud_enabled": "Off = local only (recorder and own storage). The built-up history stays; only new hourly detail stops. Mainly useful with a second local source such as OpenQuatt.",
+              "min_modulation_w": "The least heat the heat pump delivers when running. Days on which the house needs less are left out of the daily heating curve. 2000 W for a Quatt; look up your own heat pump's minimum modulation otherwise.",
               "eos_throttle_entity": "Optional. An entity indicating that an external controller is capping the heat pump, for example tariff control. Those periods are left out of the COP and heat-loss analysis. Empty = off."
             }
           },

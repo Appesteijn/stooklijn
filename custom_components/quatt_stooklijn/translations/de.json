@@ -177,12 +177,14 @@
               "quatt_start_date": "Startdatum (JJJJ-MM-TT)",
               "performance_baseline_date": "Datum deiner Änderung (JJJJ-MM-TT)",
               "quatt_cloud_enabled": "Quatt-Cloud verwenden",
+              "min_modulation_w": "Niedrigste Leistung der Wärmepumpe (W)",
               "eos_throttle_entity": "Externer Begrenzer"
             },
             "data_description": {
               "quatt_start_date": "Ab diesem Datum wird die Heizhistorie analysiert: Wärmeverlust, Heizkurve und Knickpunkt.",
               "performance_baseline_date": "Hast du etwas an der Regelung geändert? Dann friert das Effizienzmaß seine Norm auf alles davor ein und prüft die Tage danach daran. Leer = die letzten 30 Heiztage.",
               "quatt_cloud_enabled": "Aus = nur lokal (Recorder und eigener Speicher). Die aufgebaute Historie bleibt; nur neue Stundendaten entfallen. Vor allem sinnvoll mit einer zweiten lokalen Quelle wie OpenQuatt.",
+              "min_modulation_w": "Die geringste Wärme, die die Wärmepumpe im Betrieb liefert. Tage, an denen das Haus weniger braucht, zählen nicht zur Heizkurve pro Tag. 2000 W bei einer Quatt; sonst die minimale Modulation deiner Wärmepumpe nachschlagen.",
               "eos_throttle_entity": "Optional. Eine Entität, die anzeigt, dass ein externer Regler die Wärmepumpe drosselt, zum Beispiel eine Tarifsteuerung. Diese Zeiträume zählen nicht zur COP- und Wärmeverlustanalyse. Leer = aus."
             }
           },

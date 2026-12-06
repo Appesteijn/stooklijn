@@ -30,8 +30,34 @@ def get_device_info(entry_id: str) -> dict:
     }
 
 
+def is_energy_unit(unit: str) -> bool:
+    """Wh, kWh, MWh: een tellerstand, geen vermogen (Tweakers 22-11-2026:
+    ``today_energy`` en ``lifetime_energy`` werden stilzwijgend als W gelezen)."""
+    return unit.strip().lower() in ("wh", "kwh", "mwh")
+
+
+def power_unit_factor(unit: str | None) -> float:
+    """Omrekenfactor naar W voor een vermogenseenheid (W, kW, MW).
+
+    Alles wat geen kW of MW is, telt als 1: W, maar ook °C, L/h of geen
+    eenheid. Zo kan elke meting erdoor zonder dat de aanroeper eerst hoeft te
+    weten of het een vermogen is.
+    """
+    u = str(unit or "").strip().lower()
+    if u == "kw":
+        return 1000.0
+    if u == "mw":
+        return 1_000_000.0
+    return 1.0
+
+
 def get_float_state(hass, entity_id: str) -> float | None:
-    """Read a float value from a HA entity state."""
+    """Read a float value from a HA entity state.
+
+    Vermogen komt altijd in W terug: de hele integratie rekent in W, maar
+    lang niet elke warmtepompintegratie meet in W. Een sensor in kW werd t/m
+    v0.10.7-beta.29 als W gelezen, een factor 1000 te laag.
+    """
     state = hass.states.get(entity_id)
     if state is None or state.state in ("unknown", "unavailable", "None", ""):
         return None
@@ -42,7 +68,10 @@ def get_float_state(hass, entity_id: str) -> float | None:
     # float("nan") en float("inf") slagen gewoon. Een sensor die "nan"
     # doorgeeft, zette het stooklijnadvies op 55,0 °C met status "advies"
     # (min(55, nan) is 55) en het 1R1C blijvend op NaN.
-    return value if math.isfinite(value) else None
+    if not math.isfinite(value):
+        return None
+    attrs = getattr(state, "attributes", None) or {}
+    return value * power_unit_factor(attrs.get("unit_of_measurement"))
 
 
 def get_effective_flow(flow_lph: float | None) -> float:

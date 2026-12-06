@@ -187,4 +187,4 @@ class TestEenheden:
             await async_fetch_gas_data(
                 _hass(), GAS, "2024-11-08", "2025-11-07", temp_entities=[TEMP]
             )
-        assert gevraagd and all(u == {"temperature": "°C"} for u in gevraagd)
+        assert gevraagd and all(u.get("temperature") == "°C" for u in gevraagd)

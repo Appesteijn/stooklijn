@@ -154,6 +154,7 @@ from .const import (
     BALANCE_BIAS_TI_HOURS,
 )
 from .discovery import (
+    async_has_quatt,
     ROLE_COMPRESSOR,
     ROLE_COMPRESSOR_2,
     ROLE_DEFROST,
@@ -176,6 +177,8 @@ from .helpers import (
     get_device_info,
     get_effective_flow,
     get_float_state,
+    is_energy_unit,
+    power_unit_factor,
 )
 from .heat_demand import (
     HEARTBEAT_INTERVAL_SECONDS,
@@ -526,7 +529,11 @@ async def async_setup_entry(
     entities.append(QuattCopPerformanceSensor(hass, coordinator, entry))
     entities.append(QuattAdviceSensor(coordinator, entry))
     entities.append(QuattOpenQuattCurveSensor(coordinator, entry))
-    entities.append(QuattPowerHouseCalibrationSensor(hass, coordinator, entry))
+    # Kalibreert de Power House-instellingen in de OpenQuatt-firmware; bij een
+    # andere warmtepomp valt er niets te kalibreren. De warmtevraag en de
+    # stooklijnpunten hiernaast zijn merkneutraal en blijven.
+    if async_has_quatt(hass):
+        entities.append(QuattPowerHouseCalibrationSensor(hass, coordinator, entry))
     entities.append(QuattHeatDemandSensor(hass, coordinator, entry))
 
     # Schaduwmeting van de prijsverschuiving — alleen als er een tarief is
@@ -1154,7 +1161,7 @@ async def async_hourly_means(
 ) -> dict[str, dict[float, float]]:
     """Uurgemiddelden van meerdere sensoren uit de recorder, in hun eigen eenheid.
 
-    Behalve temperatuur: die altijd in °C (``STATS_UNITS``).
+    Behalve temperatuur en vermogen: die altijd in °C en W (``STATS_UNITS``).
 
     ``{entity: {begin van het uur (UTC-seconden): gemiddelde}}``.
     """
@@ -1184,20 +1191,9 @@ async def async_hourly_means(
     return out
 
 
-def _is_energy_unit(unit: str) -> bool:
-    """Wh, kWh, MWh: een tellerstand, geen vermogen (Tweakers 22-11-2026:
-    ``today_energy`` en ``lifetime_energy`` werden stilzwijgend als W gelezen)."""
-    return unit.strip().lower() in ("wh", "kwh", "mwh")
-
-
-def _power_unit_factor(unit: str) -> float:
-    """Omrekenfactor naar W voor een vermogenseenheid (W, kW, MW)."""
-    u = unit.strip().lower()
-    if u == "kw":
-        return 1000.0
-    if u == "mw":
-        return 1_000_000.0
-    return 1.0
+# Verhuisd naar helpers; de oude namen blijven voor bestaande aanroepers.
+_is_energy_unit = is_energy_unit
+_power_unit_factor = power_unit_factor
 
 
 class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity):
@@ -1919,7 +1915,8 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         if _is_energy_unit(unit):
             self._warn_pv_energy_unit(entity, unit)
             return None
-        return value * _power_unit_factor(unit)
+        # get_float_state rekent kW en MW al om naar W.
+        return value
 
     def _warn_pv_energy_unit(self, entity: str, unit: str) -> None:
         """Eén waarschuwing per sensor: hij meet energie, geen vermogen."""
@@ -2301,7 +2298,6 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                 self.hass, entities, now.timestamp() - WINDOW_DAYS * 86400, now.timestamp())
             hours = sorted(set.intersection(*[set(v) for v in series.values()]))
             cols = [[series[e][h] for h in hours] for e in entities]
-            cols[3] = [v * _power_unit_factor(self._unit(entities[3])) for v in cols[3]]
             model, reason = await self.hass.async_add_executor_job(fit_emitter, *cols)
         except Exception:
             # Eén waarschuwing per reeks mislukkingen; het volgende uur wordt
@@ -2322,10 +2318,6 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                                         "geleerd_op": t.isoformat()}, 10)
         elif self.emitter is not None:
             self.emitter_reason = f"{reason}; vorig model blijft staan"
-
-    def _unit(self, entity_id: str) -> str:
-        state = self.hass.states.get(entity_id)
-        return str((state.attributes.get("unit_of_measurement") if state else "") or "")
 
     def _pump_running(self, flow_lph: float | None) -> bool:
         return flow_lph is not None and flow_lph >= MIN_FLOW_LPH

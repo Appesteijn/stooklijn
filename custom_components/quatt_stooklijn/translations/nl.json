@@ -177,12 +177,14 @@
               "quatt_start_date": "Startdatum (JJJJ-MM-DD)",
               "performance_baseline_date": "Datum van je aanpassing (JJJJ-MM-DD)",
               "quatt_cloud_enabled": "Quatt-cloud gebruiken",
+              "min_modulation_w": "Laagste afgifte warmtepomp (W)",
               "eos_throttle_entity": "Externe begrenzer"
             },
             "data_description": {
               "quatt_start_date": "Vanaf deze datum wordt de stookhistorie geanalyseerd: warmteverlies, stooklijn en knikpunt.",
               "performance_baseline_date": "Heb je iets aan de regeling veranderd? Dan bevriest de rendementsmaat zijn norm op alles ervóór en toetst hij de dagen erna daaraan. Leeg = de laatste 30 stookdagen.",
               "quatt_cloud_enabled": "Uit = alleen lokaal (recorder en eigen opslag). De opgebouwde historie blijft; alleen nieuw uurdetail stopt. Vooral zinvol met een tweede lokale bron zoals OpenQuatt.",
+              "min_modulation_w": "De minste warmte die de warmtepomp levert als hij draait. Dagen waarop het huis minder nodig heeft, tellen niet mee in de stooklijn per dag. 2000 W voor een Quatt; zoek anders de minimale modulatie van je eigen warmtepomp op.",
               "eos_throttle_entity": "Optioneel. Een entiteit die aangeeft dat een externe regelaar de warmtepomp knijpt, bijvoorbeeld tariefsturing. Die periodes tellen niet mee in de COP- en warmteverliesanalyse. Leeg = uit."
             }
           },

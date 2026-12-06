@@ -38,6 +38,7 @@ from .const import (
     CONF_GAS_ENTITY,
     CONF_GAS_START_DATE,
     CONF_HOT_WATER_TEMP_THRESHOLD,
+    CONF_MIN_MODULATION,
     CONF_PERFORMANCE_BASELINE_DATE,
     CONF_POWER_ENTITY,
     CONF_POWER_INPUT_ENTITY,
@@ -49,6 +50,7 @@ from .const import (
     DEFAULT_HOT_WATER_TEMP_THRESHOLD,
     DEFAULT_QUATT_CLOUD_ENABLED,
     DOMAIN,
+    MIN_MODULATION_WATTS,
 )
 from .discovery import (
     ROLE_OUTDOOR_TEMP,
@@ -296,6 +298,7 @@ class QuattStooklijnCoordinator(DataUpdateCoordinator[QuattStooklijnData]):
             df_daily if not df_daily.empty else None,
             df_knee_history,
             self._knee_store.best_knee_temp,
+            config.get(CONF_MIN_MODULATION, MIN_MODULATION_WATTS),
         )
 
         # Persist a new best if this run detected a colder knee than ever seen.

@@ -26,6 +26,7 @@ from ..const import (
     MIN_POWER_FILTER,
     OUTLIER_STD_THRESHOLD,
 )
+from ..helpers import power_unit_factor
 from .utils import (
     MODE_HEATING,
     calc_r2,
@@ -440,6 +441,9 @@ def states_to_minute_series(states, column: str) -> pd.Series | None:
     interpolated: a gap has to stay visible as a gap, otherwise
     :func:`coalesce_series` cannot tell where a second source needs to fill in.
 
+    Power arrives in W whatever the sensor reports (kW, MW): the fits are in
+    W, and a heat pump integration other than Quatt may well measure in kW.
+
     Returns ``None`` when nothing numeric survives.
     """
     records = []
@@ -448,7 +452,9 @@ def states_to_minute_series(states, column: str) -> pd.Series | None:
             ts = s.last_changed
             if ts.tzinfo is not None:
                 ts = ts.replace(tzinfo=None)
-            records.append({"timestamp": ts, column: float(s.state)})
+            attrs = getattr(s, "attributes", None) or {}
+            factor = power_unit_factor(attrs.get("unit_of_measurement"))
+            records.append({"timestamp": ts, column: float(s.state) * factor})
         except (ValueError, TypeError):
             continue
 
@@ -692,6 +698,7 @@ def calculate_stooklijn(
     df_daily: pd.DataFrame | None,
     df_knee_history: pd.DataFrame | None = None,
     best_knee_temp: float | None = None,
+    min_modulation_w: float = MIN_MODULATION_WATTS,
 ) -> StooklijnResult:
     """Run the full stooklijn analysis.
 
@@ -707,6 +714,10 @@ def calculate_stooklijn(
             back to it — the knee is a physical HP capacity property that can
             only move colder as more data is collected, so warmer detections
             are seasonal drift (mild weather → no cold anchor points).
+        min_modulation_w: Lowest heat output of the heat pump (W). Days on
+            which the house needs less run at that minimum and are left out
+            of the daily regression. 2000 W for a Quatt; set in the options
+            for another heat pump.
     """
     result = StooklijnResult()
     dynamic_min_temp = -0.5  # fallback
@@ -1003,17 +1014,18 @@ def calculate_stooklijn(
         # toward a higher x-intercept (balance temperature).
         cols_needed_daily = ["avg_temperatureOutside", "totalHeatPerHour"]
         if all(c in df_daily.columns for c in cols_needed_daily):
-            # Upper cutoff: temperature where house demand < MIN_MODULATION_WATTS
+            # Upper cutoff: temperature where house demand < min_modulation_w
+            # (the lowest the heat pump can deliver; 2000 W for a Quatt).
             t_max_valid = 19.0  # default: no meaningful cutoff
             if result.slope_optimal and result.intercept_optimal and result.slope_optimal != 0:
-                t_cutoff = (MIN_MODULATION_WATTS - result.intercept_optimal) / result.slope_optimal
+                t_cutoff = (min_modulation_w - result.intercept_optimal) / result.slope_optimal
                 if t_cutoff < t_max_valid:
                     t_max_valid = float(t_cutoff)
                     _LOGGER.info(
                         "Daily Quatt regression: upper cutoff %.1f°C "
                         "(house demand < %d W above this temp)",
                         t_max_valid,
-                        MIN_MODULATION_WATTS,
+                        min_modulation_w,
                     )
 
             df_warm = df_daily[

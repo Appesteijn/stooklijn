@@ -128,10 +128,16 @@ DAYS_HISTORY = 30  # Days of live history for stooklijn analysis
 # komt een waarde binnen in de eenheid waarin HA hem ooit opsloeg, en een
 # temperatuursensor die in °F is aangemaakt (Hue, GitHub #3) blijft dan °F.
 # Alleen temperatuur: vermogen en gas rekenen elk met hun eigen omrekening.
-STATS_UNITS = {"temperature": "°C"}
+# Recorderstatistieken in de eenheden waarin de integratie rekent: een
+# vermogenssensor in kW komt zo als W binnen (stap 1 generieke warmtepomp).
+STATS_UNITS = {"temperature": "°C", "power": "W"}
 
 MIN_HEATING_WATTS = 200  # Minimum W/h to count as a heating day
 MIN_MODULATION_WATTS = 2000  # W - minimum Quatt output at lowest compressor step (30Hz, v1.5)
+# Instelbaar voor een andere warmtepomp dan een Quatt (stap 1 generiek).
+CONF_MIN_MODULATION = "min_modulation_w"
+MIN_MODULATION_MIN = 200
+MIN_MODULATION_MAX = 10000
 
 # Service names
 SERVICE_RUN_ANALYSIS = "run_analysis"

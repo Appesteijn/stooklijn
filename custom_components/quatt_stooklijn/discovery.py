@@ -470,6 +470,20 @@ def _async_openquatt_node(hass: HomeAssistant) -> dict[str, str]:
 
 
 @callback
+def async_has_quatt(hass: HomeAssistant) -> bool:
+    """Staat er een Quatt (cloudintegratie) of OpenQuatt in huis?
+
+    Zonder beide is het een andere warmtepomp: dan doet alleen de analyse mee,
+    niet de onderdelen die met Quatt- of OpenQuatt-firmware praten. Op de
+    config entry en het entity-register, niet op states: die zijn er bij het
+    opzetten van de platforms nog niet per se.
+    """
+    if hass.config_entries.async_entries(QUATT_PLATFORM):
+        return True
+    return bool(_async_openquatt_node(hass))
+
+
+@callback
 def async_openquatt_node_entities(hass: HomeAssistant) -> set[str]:
     """Álle entity-ID's die op de OpenQuatt-node zitten.
 

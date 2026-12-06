@@ -68,6 +68,7 @@ from .const import (
     CONF_SOUND_NIGHT_START_HOUR,
     CONF_SOUND_NIGHT_END_HOUR,
     CONF_POWER_ENTITY,
+    CONF_MIN_MODULATION,
     CONF_QUATT_CLOUD_ENABLED,
     CONF_QUATT_START_DATE,
     CONF_RETURN_TEMP_ENTITY,
@@ -77,6 +78,9 @@ from .const import (
     CONF_CIC_ZERO_POWER_TEMP,
     CIC_RATED_POWER_MAX,
     CIC_RATED_POWER_MIN,
+    MIN_MODULATION_MAX,
+    MIN_MODULATION_MIN,
+    MIN_MODULATION_WATTS,
     CIC_ZERO_POWER_TEMP_MAX,
     CIC_ZERO_POWER_TEMP_MIN,
     CONF_SUPPLY_TEMP_ENTITY,
@@ -217,6 +221,7 @@ OPTION_SECTIONS: dict[str, tuple[str, ...]] = {
         CONF_QUATT_START_DATE,
         CONF_PERFORMANCE_BASELINE_DATE,
         CONF_QUATT_CLOUD_ENABLED,
+        CONF_MIN_MODULATION,
         CONF_THROTTLE_ENTITY,
     ),
     "metingen": (
@@ -752,6 +757,15 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
                             CONF_QUATT_CLOUD_ENABLED, DEFAULT_QUATT_CLOUD_ENABLED
                         ),
                     ): bool,
+                    # Laagste warmteafgifte van de warmtepomp. Een Quatt doet
+                    # 2000 W; een ander merk kan lager of hoger moduleren.
+                    vol.Optional(
+                        CONF_MIN_MODULATION,
+                        default=data.get(CONF_MIN_MODULATION, MIN_MODULATION_WATTS),
+                    ): vol.All(
+                        vol.Coerce(int),
+                        vol.Range(min=MIN_MODULATION_MIN, max=MIN_MODULATION_MAX),
+                    ),
                     vol.Optional(
                         CONF_SOUND_LEVEL_ENABLED,
                         default=data.get(CONF_SOUND_LEVEL_ENABLED, False),
