@@ -300,6 +300,24 @@ minuten ervoor vast, en rekent nooit lager dan gemeten.
 - Het afgiftemodel is hier geen alternatief: met draaiende pomp is het 0,4 K
   minder nauwkeurig, en een ontdooiing duurt maar 8 minuten.
 
+## Net na een start: retour of afgiftemodel, het hoogste (`warming_up`)
+
+Ook na een stilstand klopt "retour van nu" niet: eerst komt het water terug
+dat in de leidingen stilstond. Tweakers 06-12-2026 (Duo, radiatoren,
+aan/uit-thermostaat): na 4,5 uur stilstand retour 17,7 °C, advies 22,6, plafond
+25, en de pomp stopte na één monster weer; vier schrijfrondes in twee dagen
+landden zo kort na een start (25–30 °C tegen 34–38 ervoor en erna). De retour
+trok daar in 60–90 minuten bij.
+
+Daarom rekenen alle adviezen (stooklijn, MPC/1R1C, vooruitblik uur 0) de
+eerste `STARTUP_WARMUP_MIN` (90) minuten na een start met het hoogste van de
+retour en het afgiftemodel. Het hoogste: een retour die al hoger is telt
+meteen. Een start telt alleen na een **gemeten** stilstand (debiet onder
+`MIN_FLOW_LPH`): na een HA-herstart met draaiende pomp is de start onbekend,
+en een sensor die even `unavailable` geeft is geen stop. Op een installatie
+waar de pomp blijft rondpompen verandert er dus niets. Tests:
+`tests/test_opstart_retour.py`.
+
 ## De capaciteitsgrens kapt alleen de inhaalterm (`cap_demand`)
 
 De vriescurve (`slope_local`/`intercept_local`) is de bovenrand van de

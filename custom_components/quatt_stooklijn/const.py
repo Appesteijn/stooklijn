@@ -50,6 +50,15 @@ NOMINAL_FLOW_LPH = 800
 # getal gaf pieken tot 46 °C. Nagespeeld op 14 dagen (nov 2026): elke
 # debietcorrectie haalt die pieken weg zonder dat de nauwkeurigheid verandert.
 FLOW_SMOOTHING_TAU_MIN = 30.0
+# Opstarten na stilstand (FlowSmoother.warming_up). Na een start komt eerst het
+# water terug dat in de leidingen stilstond, en dan rekent retour + vraag /
+# (1,16 · debiet) een aanvoer die de pomp binnen een kwartier al voorbij is.
+# Tweakers 06-12-2026 (Duo, radiatoren): vier keer schreef de max-water-bijsturing
+# vlak na een start 25–30 °C, tegen 34–38 °C de rondes ervoor en erna; om 23:36
+# (retour 17,7, advies 22,6) stopte de pomp na één monster weer. De retour trok
+# daar in 60–90 minuten bij. Zo lang rekent het advies met het hoogste van de
+# retour en het afgiftemodel.
+STARTUP_WARMUP_MIN = 90.0
 # Retour vasthouden rond een ontdooiing (ReturnHold). Bij het ontdooien haalt de
 # warmtepomp warmte uit het water; dat koude water komt een paar minuten later
 # als retour terug, en het advies (retour + vraag / (1,16 · debiet)) zakte even

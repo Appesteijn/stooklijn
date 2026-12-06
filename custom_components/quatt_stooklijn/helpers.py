@@ -16,6 +16,7 @@ from .const import (
     FLOW_SMOOTHING_TAU_MIN,
     MIN_FLOW_LPH,
     NOMINAL_FLOW_LPH,
+    STARTUP_WARMUP_MIN,
 )
 
 
@@ -67,8 +68,18 @@ class FlowSmoother:
     aan. Het hoogste van de twee, zodat een debiet dat stijgt meteen meetelt.
     """
 
-    def __init__(self, tau_minutes: float = FLOW_SMOOTHING_TAU_MIN) -> None:
+    def __init__(
+        self,
+        tau_minutes: float = FLOW_SMOOTHING_TAU_MIN,
+        warmup_minutes: float = STARTUP_WARMUP_MIN,
+    ) -> None:
         self._tau_s = tau_minutes * 60.0
+        self._warmup_s = warmup_minutes * 60.0
+        # Start van de huidige draaiperiode, alleen als die start gezien is
+        # (een stilstand eerst). Na een herstart met draaiende pomp is het
+        # onbekend, en dan is de retour gewoon bruikbaar.
+        self._running_since: datetime | None = None
+        self._seen_stop = False
         self._average: float | None = None
         # Laatste draaiende meting: die geldt tot de volgende (nulde-orde-houd).
         self._prev_flow: float | None = None
@@ -89,11 +100,28 @@ class FlowSmoother:
         if flow_lph is not None and flow_lph >= MIN_FLOW_LPH:
             if self._average is None:
                 self._average = float(flow_lph)
+            if self._running_since is None and self._seen_stop:
+                self._running_since = now
             self._prev_flow, self._prev_at = float(flow_lph), now
         else:
+            if flow_lph is not None:
+                # Alleen een gemeten stilstand. Een sensor die even wegvalt is
+                # geen stop, en de start erna geen koude start.
+                self._seen_stop = True
+                self._running_since = None
             # Stilstand telt niet mee: na de herstart begint het tellen opnieuw
             # vanaf de eerste draaiende meting, niet vanaf de laatste van vóór.
             self._prev_flow = self._prev_at = None
+
+    def warming_up(self, now: datetime) -> bool:
+        """Draait de pomp korter dan ``STARTUP_WARMUP_MIN`` na een stilstand?
+
+        Dan is de retour nog water dat stilstond, en zegt
+        ``retour + vraag / (1,16 · debiet)`` te weinig; zie ``supply_temp_for``.
+        """
+        if self._running_since is None:
+            return False
+        return (now - self._running_since).total_seconds() < self._warmup_s
 
     def effective(self, flow_lph: float | None) -> float:
         """Het debiet waarmee een advies hoort te rekenen."""

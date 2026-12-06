@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **Geen te laag plafond meer vlak na een start** (Tweakers 06-12). Na een
+  stilstand is de retour eerst het water dat in de leidingen stilstond, en dan
+  kwam het advies (retour + vraag / debiet) 6–13 K te laag uit. Viel een
+  schrijfronde van de max-water-bijsturing net daar, dan kreeg de CiC 25–30 °C
+  in plaats van 34–38; één keer stopte de pomp daardoor meteen weer. De
+  eerste 90 minuten na een start rekent het advies nu met het hoogste van de
+  retour en het afgiftemodel. Attribuut `opstarten` op het advies van
+  buitentemperatuur + kamer, `aanvoer_uit: opstarten` op het stooklijnadvies.
+
 ## v0.10.7-beta.28 — 2026-12-06
 
 - **De lopende dag telt niet meer mee in de dagelijkse analyse.** De analyse

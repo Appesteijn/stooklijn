@@ -729,6 +729,16 @@ def _effective_flow(coordinator, flow_lph: float | None) -> float:
     return get_effective_flow(flow_lph)
 
 
+def _warming_up(coordinator) -> bool:
+    """Is de pomp net gestart na stilstand? Zie ``FlowSmoother.warming_up``.
+
+    Zonder smoother (een coordinator uit een test of van vóór deze versie)
+    nooit, zoals voorheen.
+    """
+    smoother = getattr(coordinator, "flow_smoother", None)
+    return isinstance(smoother, FlowSmoother) and smoother.warming_up(dt_util.utcnow())
+
+
 def _feed_flow(coordinator, flow_lph: float | None) -> None:
     """Geef een debietmeting door aan de gedeelde FlowSmoother.
 
@@ -889,6 +899,13 @@ class QuattSupplyTempSensor(
             return None
         return emitter
 
+    def _emitter_when_warming_up(self, flow_lph: float | None):
+        """Het afgiftemodel als de pomp net gestart is, anders None."""
+        emitter = getattr(self.coordinator, "emitter", None)
+        if emitter is None or flow_lph is None or flow_lph < MIN_FLOW_LPH:
+            return None
+        return emitter if _warming_up(self.coordinator) else None
+
     def _room_temp(self) -> float:
         cfg = {**self._entry.data, **self._entry.options}
         entity = async_source_entity(
@@ -971,6 +988,12 @@ class QuattSupplyTempSensor(
             t_supply = emitter.supply(heat_demand_w, self._room_temp(), effective_flow)
         else:
             t_supply = t_return + heat_demand_w / (1.16 * effective_flow)
+            warm = self._emitter_when_warming_up(flow_lph)
+            if warm is not None:
+                # Net gestart: de retour is nog water dat stilstond.
+                t_supply = max(
+                    t_supply, warm.supply(heat_demand_w, self._room_temp(), effective_flow)
+                )
         # Dezelfde grenzen als de MPC-tak en _calc_heating_curve_breakpoints.
         # Zonder clamp schrijft één onzinnige retourtemperatuur — zoals tijdens
         # het bronwissel-venster bij een herstart — een advies van tientallen
@@ -1033,6 +1056,7 @@ class QuattSupplyTempSensor(
             "heat_demand_w": heat_demand_w,
             "aanvoer_uit": (
                 "afgiftemodel" if self._emitter_when_pump_stopped(flow_lph) is not None
+                else "opstarten" if self._emitter_when_warming_up(flow_lph) is not None
                 else "retour"
             ),
         }
@@ -2578,12 +2602,19 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
     def _emitter_args(self, flow_lph: float | None) -> dict:
         """Met een stilstaande pomp is de retour afgekoeld water: dan de
         aanvoer uit het afgiftemodel, met de kamer van nu (of het setpoint)."""
-        if self.emitter is None or self._pump_running(flow_lph):
+        if self.emitter is None:
             return {}
+        extra = {}
+        if self._pump_running(flow_lph):
+            # Net gestart: het hoogste van retour en afgiftemodel (zie
+            # STARTUP_WARMUP_MIN). Daarna de retour, zoals altijd.
+            if not _warming_up(getattr(self, "coordinator", None)):
+                return {}
+            extra = {"warmup": True}
         t_room = room_value(self.hass, self._entry.entry_id, self._indoor_temp_entity)
         if t_room is None:
             t_room = self._resolve_room_setpoint()[0]
-        return {"emitter": self.emitter, "t_room": t_room}
+        return {"emitter": self.emitter, "t_room": t_room, **extra}
 
     def _advice_return(self) -> float | None:
         """De gemeten retour, of die van vóór een ontdooiing; zie ReturnHold."""
@@ -2760,6 +2791,7 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                 max_hours=MPC_FORECAST_HOURS,
                 emitter=self.emitter,
                 pump_running=self._pump_running(flow_lph),
+                warmup=self._pump_running(flow_lph) and _warming_up(self.coordinator),
             )
             if model.is_converged and t_indoor is not None:
                 sim = simulate_advice_forward(
@@ -2824,6 +2856,9 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
             # vóór een ontdooiing is; zie ReturnHold.
             "retour_advies": t_return,
             "retour_vastgehouden": _return_held(self.coordinator),
+            # True: de pomp is net gestart en het advies rekent met het hoogste
+            # van retour en afgiftemodel; zie STARTUP_WARMUP_MIN.
+            "opstarten": self._pump_running(flow_lph) and _warming_up(self.coordinator),
             "flow_lph": flow_lph,
             # Het debiet waar het advies mee rekent; zie FlowSmoother.
             "flow_effectief_lph": round(effective_flow),

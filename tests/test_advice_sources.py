@@ -222,6 +222,27 @@ class TestStooklijnStatus:
         _, zonder = self._attrs(**{OUTDOOR: 5.0, RETURN: 15.0, FLOW: 0})
         assert waarde > zonder
 
+    def test_net_gestart_niet_op_de_koude_retour(self):
+        """Tweakers 06-12-2026: na een start is de retour water dat stilstond."""
+        from datetime import datetime, timedelta, timezone
+        from custom_components.quatt_stooklijn.analysis.emitter import EmitterModel
+        from custom_components.quatt_stooklijn.helpers import FlowSmoother
+        m = EmitterModel(k=200.0, n=1.3, flow_lph=800.0, hours=100, mae_k=0.3)
+        states = {OUTDOOR: 5.0, RETURN: 17.0, FLOW: 800, INDOOR: 18.6}
+        _, lang = self._attrs(emitter=m, **states)
+        sensor = QuattSupplyTempSensor.__new__(QuattSupplyTempSensor)
+        sensor.hass = _hass_states(**states)
+        sensor._entry = MagicMock(entry_id="e1", data={}, options={})
+        smoother = FlowSmoother()
+        nu = datetime.now(timezone.utc)
+        smoother.update(0.0, nu - timedelta(minutes=10))
+        smoother.update(800.0, nu - timedelta(minutes=5))
+        sensor.coordinator = MagicMock(data=_analysis(), emitter=m, flow_smoother=smoother)
+        with _sources():
+            attrs, net = sensor.extra_state_attributes, sensor.native_value
+        assert attrs["aanvoer_uit"] == "opstarten"
+        assert net > lang + 3.0
+
     def test_stilstaande_pomp_heeft_de_retour_niet_nodig(self):
         from custom_components.quatt_stooklijn.analysis.emitter import EmitterModel
         m = EmitterModel(k=200.0, n=1.3, flow_lph=800.0, hours=100, mae_k=0.3)

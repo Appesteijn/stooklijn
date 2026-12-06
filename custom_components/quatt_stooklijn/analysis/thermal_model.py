@@ -1136,6 +1136,7 @@ def supply_temp_for(
     supply_temp_max: float,
     emitter=None,
     t_room: float | None = None,
+    warmup: bool = False,
 ) -> float:
     """Aanvoertemperatuur die ``q_w`` levert bij dit debiet, geklemd.
 
@@ -1143,9 +1144,15 @@ def supply_temp_for(
     (``analysis.emitter``), anders uit de retour. Wie de retour van nu heeft
     met een draaiende pomp, laat ``emitter`` weg: die retour is voor dit
     moment nauwkeuriger (0,09 tegen 0,40 K gemiddelde afwijking, november 2026).
+
+    ``warmup``: de pomp is net gestart en de retour is nog water dat stilstond
+    (``STARTUP_WARMUP_MIN``). Dan het hoogste van retour en afgiftemodel: de
+    retour te laag, maar een retour die al hoger is telt meteen mee.
     """
     if emitter is not None and t_room is not None:
         t_supply = emitter.supply(q_w, t_room, flow_lph)
+        if warmup and t_return is not None:
+            t_supply = max(t_supply, t_return + q_w / (1.16 * flow_lph))
     elif t_return is not None:
         t_supply = t_return + q_w / (1.16 * flow_lph)
     else:
@@ -1172,6 +1179,7 @@ def simulate_advice_forward(
     comfort_floor: float = 19.0,
     emitter=None,
     pump_running: bool = True,
+    warmup: bool = False,
 ) -> list[dict]:
     """De vooruitblik: per uur het advies, met het RC-model als kamer.
 
@@ -1205,10 +1213,11 @@ def simulate_advice_forward(
         if d.total_w <= 0:
             return d, 0.0, None
         q = max(0.0, d.capped_w)
-        use_emitter = emitter is not None and (hour > 0 or not pump_running)
+        use_emitter = emitter is not None and (hour > 0 or not pump_running or warmup)
         supply = (
             supply_temp_for(q, t_return, flow_lph, supply_temp_min, supply_temp_max,
-                            emitter=emitter if use_emitter else None, t_room=t_in)
+                            emitter=emitter if use_emitter else None, t_room=t_in,
+                            warmup=warmup and hour == 0 and pump_running)
             if flow_lph > 0
             else None
         )
@@ -1259,6 +1268,7 @@ def advice_forward_without_model(
     max_hours: int | None = None,
     emitter=None,
     pump_running: bool = True,
+    warmup: bool = False,
 ) -> list[dict]:
     """De vooruitblik zonder geconvergeerd huismodel: per uur het advies.
 
@@ -1293,10 +1303,11 @@ def advice_forward_without_model(
             t_setpoint, catchup_factor, capacity_w(t_out),
         )
         q = max(0.0, d.capped_w) if d.total_w > 0 else 0.0
-        use_emitter = emitter is not None and (i > 0 or not pump_running)
+        use_emitter = emitter is not None and (i > 0 or not pump_running or warmup)
         supply = (
             supply_temp_for(q, t_return, flow_lph, supply_temp_min, supply_temp_max,
                             emitter=emitter if use_emitter else None,
+                            warmup=warmup and i == 0 and pump_running,
                             t_room=(t_indoor_now if i == 0 and t_indoor_now is not None
                                     else t_setpoint))
             if d.total_w > 0 and flow_lph > 0
