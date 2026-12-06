@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
+import numpy as np
 import pandas as pd
 
 from homeassistant.components.recorder import get_instance
@@ -224,6 +225,23 @@ def openquatt_daily_from_hourly(
     df.index = pd.to_datetime(df.index)
     df.index.name = "date"
     return df.sort_index()
+
+
+def drop_incomplete_days(df_daily: pd.DataFrame, today) -> pd.DataFrame:
+    """Haal de lopende dag (en alles erna) uit de dagdata.
+
+    Een dag die nog bezig is, heeft pas een paar uur warmte, maar
+    ``totalHeatPerHour`` deelt door 24. De analyse draait om 06:30; de lopende
+    dag kwam dan binnen als een zachte dag met weinig warmte, in de
+    warmteverliesfit, de COP-wolk en de COP-prestatie. Tweakers 02-12-2026:
+    5,8 °C met 761 W gemiddeld, waar het huis ~3 kW nodig had.
+    """
+    if df_daily.empty:
+        return df_daily
+    cutoff = pd.Timestamp(today).normalize()
+    idx = pd.to_datetime(df_daily.index, errors="coerce")
+    keep = np.asarray(idx < cutoff) | np.asarray(idx.isna())
+    return df_daily[keep]
 
 
 def apply_openquatt_days(df_daily: pd.DataFrame, df_oq: pd.DataFrame) -> tuple[pd.DataFrame, int]:
@@ -623,6 +641,9 @@ async def async_fetch_quatt_insights(
         df_daily = df_daily_recorder
     else:
         df_daily = pd.DataFrame()
+
+    # De lopende dag is nog niet compleet; zie drop_incomplete_days.
+    df_daily = drop_incomplete_days(df_daily, dt_util.now().date())
 
     # === Step 7: OpenQuatt gaat voor op Quatt (cloud-cache en CiC-sensoren) ===
     # Een fout hier mag de rest van de analyse niet meenemen.
