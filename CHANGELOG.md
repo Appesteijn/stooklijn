@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.30 — 2026-12-06
+
+- **Eerste stap naar andere warmtepompen dan een Quatt.** De warmteanalyse
+  rekende al met wat je in de opties kiest, maar ging uit van Quatt-sensoren.
+  - **Vermogen in kW of MW wordt overal omgerekend naar W.** Een sensor in kW
+    werd tot nu toe als W gelezen, een factor 1000 te laag, zonder foutmelding.
+    Geldt voor de live waarden, de knikdetectie en de recorderstatistiek.
+  - **Nieuwe optie "Laagste afgifte warmtepomp (W)"** (sectie Analyse,
+    standaard 2000 W = Quatt). Warme dagen waarop het huis minder vraagt dan
+    dit minimum tellen niet mee in de stooklijn per dag; voor een ander merk
+    kun je hier zijn eigen minimale modulatie invullen.
+  - **Zonder Quatt-integratie wordt de Quatt-cloud niet meer gevraagd.** Dat
+    gaf elke analyse 30 waarschuwingen in het log.
+  - **De Power House-kalibratie verschijnt alleen met Quatt of OpenQuatt.**
+  Voor bestaande Quatt- en OpenQuatt-installaties verandert er niets.
+
 ## v0.10.7-beta.29 — 2026-12-06
 
 - **Geen te laag plafond meer vlak na een start** (Tweakers 06-12). Na een
