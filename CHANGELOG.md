@@ -3,8 +3,14 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## Nog niet uitgebracht
+## v0.10.7-beta.28 — 2026-12-06
 
+- **De lopende dag telt niet meer mee in de dagelijkse analyse.** De analyse
+  draait om 06:30 en nam de dag van vandaag mee met pas een paar uur warmte,
+  gedeeld door 24 uur. Zo verscheen er elke dag een zachte dag met weinig
+  warmte in de warmteverliesanalyse, de COP-grafiek en de COP-prestatie
+  (Tweakers 02-12: 5,8 °C met 761 W gemiddeld, waar het huis ~3 kW nodig had).
+  Nu rekent de analyse alleen met complete dagen.
 - **COP vs Buitentemperatuur: de laatste drie dagen in oranje** (Tweakers
   06-12). Wie een instelling verandert, ziet zo meteen waar de dagen erna in
   de puntenwolk vallen. De lopende dag telt niet mee: de analyse van 06:30
