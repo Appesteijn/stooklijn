@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.31 — 2026-12-08
+
+- **COP vs Buitentemperatuur: de oranje "laatste 3 dagen" lopen niet meer
+  achter** (Tweakers 07-12). De reeks kwam uit de COP-prestatie, en daar staan
+  alleen dagen in die de bevroren norm kan scoren. Een dag kouder dan de norm
+  ooit zag viel weg, en dan bleef oranje op dagen van een week eerder staan.
+  Nu komt de reeks uit alle stookdagen van de COP-grafiek zelf, die daarvoor
+  een datum per punt meekrijgen. Tot de eerste analyse op deze versie
+  (herstart of 06:30) blijft oranje leeg.
+
 ## v0.10.7-beta.30 — 2026-12-06
 
 - **Eerste stap naar andere warmtepompen dan een Quatt.** De warmteanalyse
