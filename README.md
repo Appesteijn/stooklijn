@@ -162,7 +162,7 @@ Some of these options in more detail:
 - **Comfort floor** (default 19 °C) — The lowest indoor temperature you accept. It is the reference for coast time and stored heat, not the target temperature.
 - **Fallback room setpoint** (default 20 °C) — Used only when the thermostat provides no setpoint.
 - **Sun sensor: PV power** (empty by default) — The power of a PV installation (W or kW). It measures the sun locally: the house model learns from it, and the sun forecast is scored against it. The direction of the panels is learned from the data, not asked; an east/west installation is recognised as such. See [Solar gain correction](#solar-gain-correction).
-- **External throttle entity** (empty by default) — For an external controller that caps the heat pump, such as a tariff-driven helper. Minutes where its value is below 20 are left out of the knee, stooklijn and heat-loss analysis, because a capped heat pump does not follow its natural curve.
+- **External throttle entity** (empty by default) — For an external controller that caps the heat pump, such as a tariff-driven helper. Minutes where its value is below 20 are left out of the knee detection and the heating-curve fit, because a capped heat pump does not follow its natural curve. The heat-loss and COP analysis work on daily totals and still include them.
 
 ## Data sources
 

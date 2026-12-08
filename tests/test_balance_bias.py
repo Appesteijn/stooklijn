@@ -200,6 +200,14 @@ class TestInHetAdvies:
         assert not sensor._steers_max_water()
         sensor.steering.last_knob_states = ("mpc", "uit", False)
         assert sensor._steers_max_water()
+        # Huismodel nog niet online: die bron geeft dit advies door.
+        sensor.steering.last_knob_states = ("1r1c_terugval", "uit", False)
+        assert sensor._steers_max_water()
+        # Huismodel online: dat advies rekent zonder correctie.
+        sensor.steering.last_knob_states = ("1r1c", "uit", False)
+        assert not sensor._steers_max_water()
+        sensor.steering.last_knob_states = ("ketelhulp", "uit", False)
+        assert not sensor._steers_max_water()
         sensor.steering = None
         assert not sensor._steers_max_water()
 

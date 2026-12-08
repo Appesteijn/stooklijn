@@ -413,8 +413,12 @@ ook de vooruitblik en het voorspellende advies rekenen ermee.
   `TestRegelkring`: geen doorschieten.
 - **Alleen leren als max-water op dit advies stuurt.** Stuurt het advies
   niets, dan komt een tekort niet van het advies, en loopt een integrator tot
-  zijn grens. Ook niet bij begrensd advies, een tekort > 1 K, of binnen drie
-  uur na een setpointwissel (nachtverlaging inhalen).
+  zijn grens. Dat is de stand `mpc`, en ook `1r1c_terugval`: zolang het
+  huismodel niet online is, geeft de bron `1r1c` dit advies door, mét de
+  correctie (tot beta.32 leerde hij daar niet; analyse 08-12-2026, §3e). Met
+  het huismodel online rekent het advies zonder correctie, en leert hij niet.
+  Ook niet bij begrensd advies, een tekort > 1 K, of binnen drie uur na een
+  setpointwissel (nachtverlaging inhalen).
 - **Setpoint en wisselmoment worden bewaard** (`BalanceBias.state`), niet
   alleen de bias. Tot beta.14 telde de eerste tik na elke herstart als
   setpointwissel: drie uur niets leren na elke update of herstart. Alleen

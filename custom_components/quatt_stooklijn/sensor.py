@@ -2108,9 +2108,18 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         )
 
     def _steers_max_water(self) -> bool:
-        """Stuurt dit advies nu het waterplafond? Zie BalanceBias."""
+        """Stuurt dit advies nu het waterplafond? Zie BalanceBias.
+
+        Ook op de bron "1r1c" zolang het huismodel nog niet online is: dan geeft
+        die bron dit advies door, mét de correctie erin (``rc_advice``). Tot
+        v0.10.7-beta.32 leerde de correctie daar niet, en bleef een vast tekort
+        staan. Met het huismodel online rekent het advies zonder correctie
+        (``rc_advice_demand``), en leert hij dus terecht niet.
+        """
+        from .analysis.steering_effect import FALLBACK_1R1C
+
         knobs = getattr(getattr(self, "steering", None), "last_knob_states", None)
-        return bool(knobs) and knobs[0] == "mpc"
+        return bool(knobs) and knobs[0] in ("mpc", FALLBACK_1R1C)
 
     def _update_balance_bias(self) -> None:
         """Eén tik van de balanspuntcorrectie, en bewaren als hij bewoog."""

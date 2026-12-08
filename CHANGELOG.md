@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.32 — 2026-12-08
+
+- **Balanspuntcorrectie leert nu ook met "Huismodel + kamer" zolang het
+  huismodel nog leert.** In die stand stuurt het advies van "Buitentemperatuur
+  + kamer", mét de correctie erin, maar de correctie zelf stond stil. Een
+  blijvend tekort werd dan nooit weggewerkt (Tweakers: twee weken op 0,00 K
+  bij een kamer die elke dag 0,1–0,2 K te koud bleef). Is het huismodel
+  online, dan rekent het advies zonder correctie en leert hij, zoals
+  voorheen, niet. Wie op deze bron staat, ziet `balanspunt_correctie_k` na de
+  update dus voor het eerst bewegen.
+- **Tekst bij "Externe begrenzer" klopt weer.** Geknepen minuten tellen niet
+  mee in de knikdetectie en de stooklijnfit; de warmteverlies- en COP-analyse
+  rekenen met dagtotalen en tellen ze nog wel mee. De tekst beloofde meer.
+
 ## v0.10.7-beta.31 — 2026-12-08
 
 - **COP vs Buitentemperatuur: de oranje "laatste 3 dagen" lopen niet meer

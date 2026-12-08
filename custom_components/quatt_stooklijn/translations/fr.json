@@ -185,7 +185,7 @@
               "performance_baseline_date": "Avez-vous modifié la régulation ? La mesure de rendement fige alors sa norme sur tout ce qui précède et compare les jours suivants à celle-ci. Vide = les 30 derniers jours de chauffe.",
               "quatt_cloud_enabled": "Désactivé = local uniquement (recorder et stockage interne). L'historique constitué reste ; seul le nouveau détail horaire s'arrête. Surtout utile avec une seconde source locale comme OpenQuatt.",
               "min_modulation_w": "La chaleur minimale fournie par la pompe à chaleur en marche. Les jours où la maison a besoin de moins ne comptent pas dans la courbe de chauffe journalière. 2000 W pour une Quatt ; sinon, cherchez la modulation minimale de votre pompe à chaleur.",
-              "eos_throttle_entity": "Facultatif. Une entité indiquant qu'un régulateur externe bride la pompe à chaleur, par exemple un pilotage tarifaire. Ces périodes sont exclues de l'analyse COP et déperditions. Vide = désactivé."
+              "eos_throttle_entity": "Facultatif. Une entité indiquant qu'un régulateur externe bride la pompe à chaleur, par exemple un pilotage tarifaire. Ces minutes sont exclues de la détection du coude et de l'ajustement de la courbe de chauffe. L'analyse des déperditions et du COP utilise des totaux journaliers et les compte toujours. Vide = désactivé."
             }
           },
           "metingen": {

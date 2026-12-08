@@ -268,7 +268,7 @@ FALLBACK_1R1C = "1r1c_terugval"
 #: Eigen maximum terug bij een aanhoudend tekort, zodat een hybride de ketel laat
 #: bijspringen (opt-in; zie ChMaxWaterController._boiler_assist). Een eigen
 #: stand: zulke uren vertekenen anders de vergelijking per bron, en
-#: BalanceBias leert er niet van (die leert alleen op "mpc").
+#: BalanceBias leert er niet van (die leert alleen op "mpc" en FALLBACK_1R1C).
 BOILER_ASSIST = "ketelhulp"
 
 #: De stand van een knop als getal, voor het meetlogboek (kolommen
