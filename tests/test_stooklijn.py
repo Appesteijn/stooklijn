@@ -271,6 +271,19 @@ class TestCalculateStooklijn:
         assert "temp" in first
         assert "cop" in first
 
+    def test_cop_scatter_data_heeft_datum(self, daily_quatt_df):
+        """Elk punt draagt zijn dag, ook de koudste: de oranje reeks "laatste
+        3 dagen" kiest hierop (Tweakers 07-12-2026, dagen onder de norm vielen
+        weg toen die reeks nog uit cop_prestatie.stookdagen kwam)."""
+        result = calculate_stooklijn(None, None, daily_quatt_df)
+
+        datums = [p["date"] for p in result.cop_scatter_data]
+        assert all(isinstance(d, str) and len(d) == 10 for d in datums)
+        assert datums == sorted(datums)
+        assert datums[0] == "2024-01-01"
+        koudste = min(result.cop_scatter_data, key=lambda p: p["temp"])
+        assert koudste["date"] == "2024-01-01"
+
     def test_full_pipeline(self, live_history_df, hourly_quatt_df, daily_quatt_df):
         """Full pipeline with all three data sources."""
         result = calculate_stooklijn(live_history_df, hourly_quatt_df, daily_quatt_df)

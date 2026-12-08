@@ -88,6 +88,14 @@ class StooklijnResult:
     cop_scatter_data: list[dict] | None = None
 
 
+def _date_label(idx) -> str | None:
+    """De dag van een rij uit het dagframe als ``JJJJ-MM-DD``, of None."""
+    stamp = pd.to_datetime(idx, errors="coerce")
+    if pd.isna(stamp):
+        return None
+    return stamp.strftime("%Y-%m-%d")
+
+
 def measured_capacity_steps(temps, powers) -> list[list[float]]:
     """De ondergrens die de gemeten uren aan de capaciteit opleggen.
 
@@ -1061,12 +1069,17 @@ def calculate_stooklijn(
             if "totalHeatPerHour" in df_daily.columns:
                 valid_idx = classify_heat_mode(df_daily["totalHeatPerHour"]) == MODE_HEATING
                 cop_data = cop_data[cop_data.index.isin(df_daily[valid_idx].index)]
+            # Met datum: de grafiek kleurt de laatste stookdagen hieruit. Niet
+            # uit cop_prestatie.stookdagen, want daar staan alleen dagen die de
+            # bevroren norm kan scoren; een dag kouder dan de norm valt weg
+            # (Tweakers 07-12-2026: oranje bleef op 02–04-12 bij 6,5–7 °C).
             result.cop_scatter_data = [
                 {
+                    "date": _date_label(idx),
                     "temp": round(float(row["avg_temperatureOutside"]), 1),
                     "cop": round(float(row["averageCOP"]), 2),
                 }
-                for _, row in cop_data.iterrows()
+                for idx, row in cop_data.iterrows()
             ]
 
     return result
