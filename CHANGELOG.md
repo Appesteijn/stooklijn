@@ -3,7 +3,7 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## Nog niet uitgebracht
+## v0.10.7-beta.33 — 2026-12-09
 
 - **Thermostaat als climate-entiteit als bron voor kamer en setpoint**
   (Tweakers 09-12: Honeywell Lyric via resideo_native). Bij *Kamertemperatuur*
