@@ -44,7 +44,7 @@
           "flow_entity": "To convert power into supply temperature.",
           "return_temp_entity": "The advice starts from the return: supply = return + power / (1.16 × flow).",
           "weather_entity": "Outdoor temperature for the coming hours, for the look-ahead and the price shift.",
-          "indoor_temp_entity": "For the room correction and the learning house model. Preferably a sensor in the living room.",
+          "indoor_temp_entity": "For the room correction and the learning house model. Preferably a sensor in the living room. A thermostat (climate entity, e.g. Honeywell or Tado) also works: then its current temperature is used.",
           "sound_level_enabled": "Controls the day and night setting of the soundslider in your Quatt.",
           "sound_level_source": "Start with Outdoor temperature + room. Choose Outdoor temperature if the room temperature or setpoint is not measured reliably. House model + room is for measuring whether the learning model steers better; it does not suit underfloor heating with a boiler that assists. The Steering effect card shows what works best for your house after a few weeks per setting.",
           "sound_level_max_day": "During the day the control never goes above this level, nor above your own level in the Quatt app. building87 is the quietest, normal the most powerful.",
@@ -218,8 +218,8 @@
               "supply_temp_entity": "To compare the advice with, and to see whether the supply reaches the max supply temperature.",
               "return_temp_entity": "The advice starts from the return: supply = return + power / (1.16 × flow).",
               "boiler_heat_entity": "To see when the boiler helps out.",
-              "indoor_temp_entity": "For the room correction and the learning house model. Preferably a sensor in the living room.",
-              "room_setpoint_entity": "The target the advice aims for.",
+              "indoor_temp_entity": "For the room correction and the learning house model. Preferably a sensor in the living room. A thermostat (climate entity, e.g. Honeywell or Tado) also works: then its current temperature is used.",
+              "room_setpoint_entity": "The target the advice aims for. A thermostat (climate entity) also works: then its set temperature is used. Read only, never changed.",
               "control_setpoint_entity": "The supply temperature the thermostat asks for over OpenTherm.",
               "cop_entity": "If your installation provides a COP itself.",
               "compressor_entity": "Compressor starts are counted from this.",
@@ -402,6 +402,9 @@
       },
       "defrosts": {
         "name": "Defrosts"
+      },
+      "kamertemperatuur_thermostaat_ruw": {
+        "name": "Room temperature thermostat (raw)"
       }
     },
     "binary_sensor": {

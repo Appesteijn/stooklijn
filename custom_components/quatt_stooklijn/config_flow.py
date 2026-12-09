@@ -132,6 +132,12 @@ from .advice_sources import ADVICE_SOURCE_OPTIONS
 from .sources import async_source_entity
 
 
+# Kamertemperatuur en kamersetpoint mogen ook van een thermostaat komen die
+# alleen als climate-entiteit in HA staat (Honeywell/Resideo, Tado, Nest, ...).
+# Alleen lezen: het setpoint blijft van de thermostaat.
+ROOM_SOURCE_DOMAINS = ["sensor", "climate"]
+
+
 def _entity(
     domain: str | list[str], *, multiple: bool = False, device_class: str | None = None,
 ) -> EntitySelector:
@@ -479,8 +485,10 @@ class QuattStooklijnConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # Gebruik bij voorkeur een sensor dicht bij een groot zuidraam:
                 # die reageert het snelst op zon en geeft het scherpste leersignaal.
                 # Elke kamerthermometer werkt; hoe dichter bij de zon, hoe beter.
+                # Ook een thermostaat als climate-entiteit (Honeywell, Tado, ...):
+                # dan telt het attribuut current_temperature.
                 _prefill(CONF_INDOOR_TEMP_ENTITY, detected.get(ROLE_INDOOR_TEMP)): _entity(
-                    "sensor"
+                    ROOM_SOURCE_DOMAINS
                 ),
                 # --- Geluidsniveau compensatie ---
                 # Schakel in om de warmtepomp actief bij te sturen via
@@ -650,7 +658,7 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
                     _prefill(
                         CONF_INDOOR_TEMP_ENTITY,
                         _current(CONF_INDOOR_TEMP_ENTITY, ROLE_INDOOR_TEMP),
-                    ): _entity("sensor"),
+                    ): _entity(ROOM_SOURCE_DOMAINS),
                     # Extra kamersensoren: begrenzen de thermostaat naar beneden
                     # als de zon erop valt (KAMERSENSOREN_PLAN.md). Leeg = uit.
                     _prefill(
@@ -667,7 +675,7 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
                     _prefill(
                         CONF_ROOM_SETPOINT_ENTITY,
                         _current(CONF_ROOM_SETPOINT_ENTITY, ROLE_ROOM_SETPOINT),
-                    ): _entity("sensor"),
+                    ): _entity(ROOM_SOURCE_DOMAINS),
                     # Waar het MPC-advies naartoe rekent als de thermostaat geen
                     # setpoint levert — geen OpenTherm-koppeling, of de bron staat
                     # even op unavailable. Levert hij er wél een, dan doet dit veld

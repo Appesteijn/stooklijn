@@ -44,7 +44,7 @@
           "flow_entity": "Zur Umrechnung von Leistung in Vorlauftemperatur.",
           "return_temp_entity": "Die Empfehlung rechnet vom Rücklauf aus: Vorlauf = Rücklauf + Leistung / (1,16 × Durchfluss).",
           "weather_entity": "Die Außentemperatur der kommenden Stunden, für die Vorschau und die Preisverschiebung.",
-          "indoor_temp_entity": "Für die Raumkorrektur und das lernende Hausmodell. Am besten ein Sensor im Wohnzimmer.",
+          "indoor_temp_entity": "Für die Raumkorrektur und das lernende Hausmodell. Am besten ein Sensor im Wohnzimmer. Ein Thermostat (climate-Entität, z. B. Honeywell oder Tado) geht auch: dann zählt die gemessene Raumtemperatur.",
           "sound_level_enabled": "Steuert die Tag- und Nachtstufe des Soundsliders in deiner Quatt.",
           "sound_level_source": "Beginne mit Außentemperatur + Raum. Wähle Außentemperatur, wenn Raumtemperatur oder Sollwert nicht zuverlässig gemessen werden. Hausmodell + Raum dient dazu zu messen, ob das lernende Modell besser steuert; es passt nicht zu Fußbodenheizung mit zuschaltendem Kessel. Was in deinem Haus am besten funktioniert, zeigt die Karte Steuerungseffekt nach einigen Wochen pro Einstellung.",
           "sound_level_max_day": "Die Steuerung geht tagsüber nie über diese Stufe, und auch nicht über deine eigene Stufe in der Quatt-App. building87 ist die leiseste, normal die stärkste.",
@@ -218,8 +218,8 @@
               "supply_temp_entity": "Zum Vergleich mit der Empfehlung und um zu sehen, ob der Vorlauf die max. Vorlauftemperatur erreicht.",
               "return_temp_entity": "Die Empfehlung rechnet vom Rücklauf aus: Vorlauf = Rücklauf + Leistung / (1,16 × Durchfluss).",
               "boiler_heat_entity": "Um zu sehen, wann der Kessel einspringt.",
-              "indoor_temp_entity": "Für die Raumkorrektur und das lernende Hausmodell. Am besten ein Sensor im Wohnzimmer.",
-              "room_setpoint_entity": "Das Ziel, auf das die Empfehlung rechnet.",
+              "indoor_temp_entity": "Für die Raumkorrektur und das lernende Hausmodell. Am besten ein Sensor im Wohnzimmer. Ein Thermostat (climate-Entität, z. B. Honeywell oder Tado) geht auch: dann zählt die gemessene Raumtemperatur.",
+              "room_setpoint_entity": "Das Ziel, auf das die Empfehlung rechnet. Ein Thermostat (climate-Entität) geht auch: dann zählt die eingestellte Temperatur. Nur gelesen, nie geändert.",
               "control_setpoint_entity": "Die Vorlauftemperatur, die der Thermostat über OpenTherm anfordert.",
               "cop_entity": "Falls deine Anlage selbst einen COP liefert.",
               "compressor_entity": "Daraus werden die Verdichterstarts gezählt.",
@@ -402,6 +402,9 @@
       },
       "defrosts": {
         "name": "Abtauvorgänge"
+      },
+      "kamertemperatuur_thermostaat_ruw": {
+        "name": "Raumtemperatur Thermostat (roh)"
       }
     },
     "binary_sensor": {

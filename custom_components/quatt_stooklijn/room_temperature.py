@@ -56,7 +56,7 @@ from .const import (
 )
 from .discovery import ROLE_INDOOR_TEMP
 from .helpers import get_float_state
-from .sources import async_source_entity
+from .sources import async_source_entity, statistics_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -318,8 +318,11 @@ class RoomTemperature:
                 from .sensor import async_hourly_means
 
                 start = now - SUN_DAYS * 86400
-                means = await async_hourly_means(self._hass, [primary, *refs], start, now)
-                prim = means.get(primary, {})
+                # Een climate-thermostaat heeft geen uurstatistiek: dan die
+                # van de ruwe thermostaatsensor (``statistics_entity``).
+                stats = statistics_entity(self._hass, self._entry_id, primary, ROLE_INDOOR_TEMP)
+                means = await async_hourly_means(self._hass, [stats, *refs], start, now)
+                prim = means.get(stats, {})
                 ref_series = {e: means.get(e, {}) for e in refs}
                 offsets = night_offsets(prim, ref_series, now, tz)
                 effects: dict[str, dict[int, float]] = {}
@@ -379,12 +382,13 @@ class RoomTemperature:
         # Laat import: sensor.py importeert deze module.
         from .sensor import async_hourly_means
 
-        means = await async_hourly_means(self._hass, [primary, *refs], start, now)
+        stats = statistics_entity(self._hass, self._entry_id, primary, ROLE_INDOOR_TEMP)
+        means = await async_hourly_means(self._hass, [stats, *refs], start, now)
         clear: dict[float, float] = {}
         if self.clearness_provider is not None:
             clear = (await self.clearness_provider(start, now))[0] or {}
         corrections = await self._hass.async_add_executor_job(
-            history_corrections, means.get(primary, {}),
+            history_corrections, means.get(stats, {}),
             {e: means.get(e, {}) for e in refs}, clear, tz, first - 3600, now,
         )
         n = self.log_rewriter(corrections)

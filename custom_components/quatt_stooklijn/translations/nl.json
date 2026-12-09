@@ -44,7 +44,7 @@
           "flow_entity": "Voor de omrekening van vermogen naar aanvoertemperatuur.",
           "return_temp_entity": "Het advies rekent vanaf de retour: aanvoer = retour + vermogen / (1,16 × debiet).",
           "weather_entity": "De buitentemperatuur van de komende uren, voor de vooruitblik en de prijsverschuiving.",
-          "indoor_temp_entity": "Voor de kamercorrectie en het lerende huismodel. Bij voorkeur een sensor in de woonkamer.",
+          "indoor_temp_entity": "Voor de kamercorrectie en het lerende huismodel. Bij voorkeur een sensor in de woonkamer. Een thermostaat (climate-entiteit, bijv. Honeywell of Tado) kan ook: dan telt de gemeten kamertemperatuur.",
           "sound_level_enabled": "Stuurt de dag- en nachtstand van de soundslider in je Quatt.",
           "sound_level_source": "Begin met Buitentemperatuur + kamer. Kies Buitentemperatuur als de kamertemperatuur of het setpoint niet betrouwbaar gemeten wordt. Huismodel + kamer is om te meten of het lerende model beter stuurt; het past niet bij vloerverwarming met een bijspringende ketel. Wat op jouw huis het beste werkt, laat de kaart Sturingseffect zien na een paar weken per instelling.",
           "sound_level_max_day": "De sturing gaat overdag nooit hoger dan deze stand, en ook niet hoger dan je eigen stand in de Quatt-app. building87 is het stilst, normal het krachtigst.",
@@ -218,8 +218,8 @@
               "supply_temp_entity": "Om het advies mee te vergelijken, en om te zien of de aanvoer tegen de max. aanvoertemperatuur aanloopt.",
               "return_temp_entity": "Het advies rekent vanaf de retour: aanvoer = retour + vermogen / (1,16 × debiet).",
               "boiler_heat_entity": "Om te zien wanneer de ketel bijspringt.",
-              "indoor_temp_entity": "Voor de kamercorrectie en het lerende huismodel. Bij voorkeur een sensor in de woonkamer.",
-              "room_setpoint_entity": "Het doel waar het advies naartoe rekent.",
+              "indoor_temp_entity": "Voor de kamercorrectie en het lerende huismodel. Bij voorkeur een sensor in de woonkamer. Een thermostaat (climate-entiteit, bijv. Honeywell of Tado) kan ook: dan telt de gemeten kamertemperatuur.",
+              "room_setpoint_entity": "Het doel waar het advies naartoe rekent. Een thermostaat (climate-entiteit) kan ook: dan telt de ingestelde temperatuur. Alleen gelezen, nooit veranderd.",
               "control_setpoint_entity": "De aanvoertemperatuur die de thermostaat via OpenTherm vraagt.",
               "cop_entity": "Als je installatie zelf een COP levert.",
               "compressor_entity": "Hieruit worden de compressorstarts geteld.",
@@ -402,6 +402,9 @@
       },
       "defrosts": {
         "name": "Ontdooiingen"
+      },
+      "kamertemperatuur_thermostaat_ruw": {
+        "name": "Kamertemperatuur thermostaat (ruw)"
       }
     },
     "binary_sensor": {

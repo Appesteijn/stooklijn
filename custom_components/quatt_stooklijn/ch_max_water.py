@@ -90,7 +90,7 @@ from .discovery import (
     async_heat_demand_link,
     async_resolve_setting_entity,
 )
-from .helpers import get_float_state, resolve_own_entity_id
+from .helpers import CLIMATE_SETPOINT, get_float_state, resolve_own_entity_id
 from .room_temperature import room_value
 from .sources import async_source_entity
 
@@ -489,7 +489,10 @@ class ChMaxWaterController:
             self._hass, self._entry_id, ROLE_ROOM_SETPOINT,
             config=cfg, conf_key=CONF_ROOM_SETPOINT_ENTITY,
         )
-        setpoint = get_float_state(self._hass, setpoint_entity) if setpoint_entity else None
+        setpoint = (
+            get_float_state(self._hass, setpoint_entity, climate_attr=CLIMATE_SETPOINT)
+            if setpoint_entity else None
+        )
         if setpoint is None or not ROOM_SETPOINT_MIN <= setpoint <= ROOM_SETPOINT_MAX:
             return None
         indoor_entity = async_source_entity(

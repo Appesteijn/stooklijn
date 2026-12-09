@@ -53,6 +53,7 @@ from .const import (
     CONF_SUPPLY_TEMP_ENTITY,
     CONF_TEMP_ENTITIES,
 )
+from .helpers import CLIMATE_ROOM, CLIMATE_SETPOINT, get_float_state, is_climate
 from .discovery import (
     QUATT_PLATFORM,
     ROLE_BOILER_HEAT,
@@ -262,9 +263,64 @@ def async_source_entity(
     return async_resolve_entity(hass, config or {}, conf_key, role)
 
 
+def climate_attr_for(role: str | None) -> str:
+    """Wat een climate-entiteit in deze rol levert: het setpoint of de kamer."""
+    return CLIMATE_SETPOINT if role == ROLE_ROOM_SETPOINT else CLIMATE_ROOM
+
+
 @callback
-def is_usable(hass: HomeAssistant, entity_id: str) -> bool:
+def role_float(hass: HomeAssistant, entity_id: str | None, role: str) -> float | None:
+    """``get_float_state`` voor de bron van een rol, climate-entiteiten inbegrepen."""
+    if not entity_id:
+        return None
+    return get_float_state(hass, entity_id, climate_attr=climate_attr_for(role))
+
+
+#: Object-id van de ruwe thermostaatsensor (``QuattRawThermostatSensor``).
+#: Vastgelegd, net als de spiegels.
+RAW_THERMOSTAT_SLUG = "kamertemperatuur_thermostaat_ruw"
+
+
+def raw_thermostat_unique_id(entry_id: str) -> str:
+    return f"{entry_id}_thermostat_raw"
+
+
+@callback
+def statistics_entity(
+    hass: HomeAssistant, entry_id: str | None, entity_id: str | None, role: str,
+) -> str | None:
+    """De entity met uurstatistiek voor deze bron.
+
+    Een climate-entiteit heeft geen long-term statistics: de recorder bewaart
+    alleen de attributen in de gewone historie, en die is na
+    ``purge_keep_days`` weg. Dan telt een eigen sensor met ``state_class``
+    measurement die hetzelfde getal publiceert. Die historie begint pas bij het
+    kiezen van de climate-entiteit; wat uurgemiddelden nodig heeft, vult zich
+    vanaf dan.
+
+    - Kamertemperatuur: de ruwe thermostaatsensor, onbegrensd, zoals een
+      gewone thermostaatsensor ook gelezen werd. Niet de spiegel: die is al
+      op de extra kamersensoren begrensd, en die leren juist hun verschil
+      tegen de thermostaat.
+    - Andere rollen: de spiegel van de rol.
+    """
+    if not is_climate(entity_id) or not entry_id:
+        return entity_id
+    from .const import DOMAIN
+
+    unique_id = (
+        raw_thermostat_unique_id(entry_id) if role == ROLE_INDOOR_TEMP
+        else f"{entry_id}_source_{role}"
+    )
+    own = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
+    return own or entity_id
+
+
+@callback
+def is_usable(hass: HomeAssistant, entity_id: str, role: str | None = None) -> bool:
     """Levert deze entity op dit moment een bruikbaar getal?"""
+    if is_climate(entity_id):
+        return role_float(hass, entity_id, role or "") is not None
     state = hass.states.get(entity_id)
     if state is None or str(state.state).lower() in UNUSABLE_STATES:
         return False
@@ -387,7 +443,8 @@ class SourceRegistry:
             )
 
             best = next(
-                (c for c in source.candidates if is_usable(self._hass, c)), None
+                (c for c in source.candidates if is_usable(self._hass, c, role)),
+                None,
             )
             if best == source.active:
                 source.unknown_since = None

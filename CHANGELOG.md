@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **Thermostaat als climate-entiteit als bron voor kamer en setpoint**
+  (Tweakers 09-12: Honeywell Lyric via resideo_native). Bij *Kamertemperatuur*
+  en *Kamersetpoint van de thermostaat* kan nu ook een `climate.`-entiteit
+  gekozen worden: de kamer komt uit `current_temperature`, het setpoint uit
+  `temperature` (bij heat/cool `target_temp_low`). Werkt ook voor Tado, Nest,
+  Netatmo enzovoort. Alleen lezen: het setpoint blijft van de thermostaat.
+  Een climate-entiteit heeft geen uurstatistiek; daarom komt er dan een
+  sensor `kamertemperatuur_thermostaat_ruw` bij (de thermostaat zelf,
+  onbegrensd, met statistiek). Het afgiftemodel en de extra kamersensoren
+  leren daarvan. Die historie begint bij de keuze: extra kamersensoren
+  begrenzen na ongeveer een week.
+
 ## v0.10.7-beta.32 — 2026-12-08
 
 - **Balanspuntcorrectie leert nu ook met "Huismodel + kamer" zolang het

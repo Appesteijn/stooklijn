@@ -44,7 +44,7 @@
           "flow_entity": "Pour convertir la puissance en température de départ.",
           "return_temp_entity": "Le conseil part du retour : départ = retour + puissance / (1,16 × débit).",
           "weather_entity": "La température extérieure des heures à venir, pour la prévision et le décalage tarifaire.",
-          "indoor_temp_entity": "Pour la correction de pièce et le modèle de maison auto-apprenant. De préférence un capteur au séjour.",
+          "indoor_temp_entity": "Pour la correction de pièce et le modèle de maison auto-apprenant. De préférence un capteur au séjour. Un thermostat (entité climate, p. ex. Honeywell ou Tado) convient aussi : sa température mesurée est alors utilisée.",
           "sound_level_enabled": "Pilote la position de jour et de nuit du soundslider de votre Quatt.",
           "sound_level_source": "Commencez par Température extérieure + pièce. Choisissez Température extérieure si la température de la pièce ou la consigne ne sont pas mesurées de façon fiable. Modèle de maison + pièce sert à mesurer si le modèle auto-apprenant pilote mieux ; il ne convient pas au plancher chauffant avec une chaudière d'appoint. La carte Effet du pilotage montre ce qui marche le mieux chez vous après quelques semaines par réglage.",
           "sound_level_max_day": "Le pilotage ne dépasse jamais ce niveau le jour, ni votre propre niveau dans l'app Quatt. building87 est le plus silencieux, normal le plus puissant.",
@@ -218,8 +218,8 @@
               "supply_temp_entity": "Pour comparer le conseil, et voir si le départ atteint la température de départ max.",
               "return_temp_entity": "Le conseil part du retour : départ = retour + puissance / (1,16 × débit).",
               "boiler_heat_entity": "Pour voir quand la chaudière vient en appoint.",
-              "indoor_temp_entity": "Pour la correction de pièce et le modèle de maison auto-apprenant. De préférence un capteur au séjour.",
-              "room_setpoint_entity": "La cible que vise le conseil.",
+              "indoor_temp_entity": "Pour la correction de pièce et le modèle de maison auto-apprenant. De préférence un capteur au séjour. Un thermostat (entité climate, p. ex. Honeywell ou Tado) convient aussi : sa température mesurée est alors utilisée.",
+              "room_setpoint_entity": "La cible que vise le conseil. Un thermostat (entité climate) convient aussi : sa consigne est alors utilisée. Lecture seule, jamais modifiée.",
               "control_setpoint_entity": "La température de départ demandée par le thermostat via OpenTherm.",
               "cop_entity": "Si votre installation fournit elle-même un COP.",
               "compressor_entity": "Les démarrages du compresseur sont comptés à partir de celle-ci.",
@@ -402,6 +402,9 @@
       },
       "defrosts": {
         "name": "Dégivrages"
+      },
+      "kamertemperatuur_thermostaat_ruw": {
+        "name": "Température ambiante thermostat (brute)"
       }
     },
     "binary_sensor": {

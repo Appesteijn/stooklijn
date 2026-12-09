@@ -75,7 +75,7 @@ from .discovery import (
     async_resolve_setting_entity,
 )
 from .helpers import get_device_info, get_float_state, resolve_own_entity_id
-from .sources import ROLE_CONF_KEYS, async_source_entity
+from .sources import ROLE_CONF_KEYS, async_source_entity, climate_attr_for
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -230,7 +230,9 @@ class QuattSteeringEffectSensor(SensorEntity):
             from .room_temperature import room_value
 
             return room_value(self.hass, self._entry.entry_id, entity_id)
-        return get_float_state(self.hass, entity_id) if entity_id else None
+        if not entity_id:
+            return None
+        return get_float_state(self.hass, entity_id, climate_attr=climate_attr_for(role))
 
     def _base_temp(self) -> float:
         """Graaddagbasis: het balanspunt van het huis, anders 18 °C."""

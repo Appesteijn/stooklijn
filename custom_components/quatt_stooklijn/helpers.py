@@ -51,14 +51,59 @@ def power_unit_factor(unit: str | None) -> float:
     return 1.0
 
 
-def get_float_state(hass, entity_id: str) -> float | None:
+# Een thermostaat als climate-entiteit (Honeywell/Resideo, Tado, Nest, ...)
+# heeft geen losse sensoren: de state is de modus ("heat"), de kamertemperatuur
+# en het setpoint staan in de attributen. Welke van de twee gelezen wordt, hangt
+# af van de rol, dus die geeft de aanroeper mee.
+CLIMATE_DOMAIN = "climate"
+CLIMATE_ROOM = "current_temperature"
+CLIMATE_SETPOINT = "setpoint"
+
+
+def is_climate(entity_id: str | None) -> bool:
+    return isinstance(entity_id, str) and entity_id.startswith(f"{CLIMATE_DOMAIN}.")
+
+
+def _climate_float(state, climate_attr: str) -> float | None:
+    """Kamertemperatuur of setpoint uit de attributen van een climate-entiteit.
+
+    Het setpoint is ``temperature``; in ``heat_cool`` is dat leeg en geldt de
+    ondergrens ``target_temp_low``, de stookgrens. Staat de thermostaat uit,
+    dan is er geen setpoint, en valt de aanroeper terug zoals bij een sensor
+    zonder waarde. Bewust niet de state lezen: "heat" is geen getal.
+    """
+    if state is None or str(state.state).lower() in ("unknown", "unavailable", ""):
+        return None
+    attrs = getattr(state, "attributes", None) or {}
+    keys = ("temperature", "target_temp_low") if climate_attr == CLIMATE_SETPOINT else (climate_attr,)
+    for key in keys:
+        raw = attrs.get(key)
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            value = float(raw)
+        except (ValueError, TypeError):
+            continue
+        if math.isfinite(value):
+            return value
+    return None
+
+
+def get_float_state(
+    hass, entity_id: str, *, climate_attr: str = CLIMATE_ROOM,
+) -> float | None:
     """Read a float value from a HA entity state.
 
     Vermogen komt altijd in W terug: de hele integratie rekent in W, maar
     lang niet elke warmtepompintegratie meet in W. Een sensor in kW werd t/m
     v0.10.7-beta.29 als W gelezen, een factor 1000 te laag.
+
+    Een climate-entiteit levert ``climate_attr``: standaard de
+    kamertemperatuur, met ``CLIMATE_SETPOINT`` het setpoint.
     """
     state = hass.states.get(entity_id)
+    if is_climate(entity_id):
+        return _climate_float(state, climate_attr)
     if state is None or state.state in ("unknown", "unavailable", "None", ""):
         return None
     try:

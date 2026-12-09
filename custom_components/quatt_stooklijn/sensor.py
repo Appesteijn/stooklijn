@@ -177,6 +177,7 @@ from .helpers import (
     get_device_info,
     get_effective_flow,
     get_float_state,
+    is_climate,
     is_energy_unit,
     power_unit_factor,
 )
@@ -191,8 +192,12 @@ from .sources import (
     MIRROR_SPECS,
     OVERVIEW_SLUG,
     MirrorSpec,
+    RAW_THERMOSTAT_SLUG,
     SourceRegistry,
     async_source_entity,
+    raw_thermostat_unique_id,
+    role_float,
+    statistics_entity,
 )
 from .cycling import CycleTracker
 
@@ -560,6 +565,11 @@ async def async_setup_entry(
     entities.extend(
         QuattSourceMirrorSensor(hass, entry, registry, spec) for spec in MIRROR_SPECS
     )
+    # Een climate-thermostaat heeft geen uurstatistiek; deze sensor wel, zodat
+    # de extra kamersensoren hun verschil kunnen leren.
+    indoor = {**entry.data, **entry.options}.get(CONF_INDOOR_TEMP_ENTITY)
+    if is_climate(indoor):
+        entities.append(QuattRawThermostatSensor(hass, entry, indoor))
     starts_sensor = QuattCompressorStartsSensor(hass, entry)
     entities.append(starts_sensor)
     # Ontdooiingen per dag en per weer (Tweakers 29-11-2026).
@@ -928,7 +938,7 @@ class QuattSupplyTempSensor(
             self.hass, self._entry.entry_id, ROLE_ROOM_SETPOINT,
             config=cfg, conf_key=CONF_ROOM_SETPOINT_ENTITY,
         )
-        value = get_float_state(self.hass, setpoint_entity) if setpoint_entity else None
+        value = role_float(self.hass, setpoint_entity, ROLE_ROOM_SETPOINT)
         if value is not None and ROOM_SETPOINT_MIN <= value <= ROOM_SETPOINT_MAX:
             return value
         return float(cfg.get(CONF_ROOM_SETPOINT_FALLBACK, DEFAULT_ROOM_SETPOINT))
@@ -1450,7 +1460,7 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         van een advies dat de thermostaat volgt — en dat verschil is precies
         wat je wilt zien als het advies raar oogt.
         """
-        value = get_float_state(self.hass, self._room_setpoint_entity)
+        value = role_float(self.hass, self._room_setpoint_entity, ROLE_ROOM_SETPOINT)
         if value is not None and ROOM_SETPOINT_MIN <= value <= ROOM_SETPOINT_MAX:
             return value, "thermostaat"
         cfg = {**self._entry.data, **self._entry.options}
@@ -2294,9 +2304,14 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                  ROLE_INDOOR_TEMP, ROLE_OUTDOOR_TEMP)
         from .sources import ROLE_CONF_KEYS
 
+        # Een climate-entiteit heeft geen uurstatistiek: dan de eigen spiegel.
         entities = [
-            async_source_entity(self.hass, self._entry.entry_id, r,
-                                config=cfg, conf_key=ROLE_CONF_KEYS.get(r))
+            statistics_entity(
+                self.hass, self._entry.entry_id,
+                async_source_entity(self.hass, self._entry.entry_id, r,
+                                    config=cfg, conf_key=ROLE_CONF_KEYS.get(r)),
+                r,
+            )
             for r in roles
         ]
         if not all(entities):
@@ -4705,7 +4720,7 @@ class QuattSourceMirrorSensor(SensorEntity):
             # De kamertemperatuur zoals de integratie hem gebruikt: begrensd
             # op de extra kamersensoren, als die er zijn.
             return room_value(self.hass, self._entry.entry_id, entity_id)
-        return get_float_state(self.hass, entity_id)
+        return role_float(self.hass, entity_id, self._spec.role)
 
     @property
     def available(self) -> bool:
@@ -4729,6 +4744,63 @@ class QuattSourceMirrorSensor(SensorEntity):
             if room is not None:
                 attrs.update(room.attributes())
         return attrs
+
+
+class QuattRawThermostatSensor(SensorEntity):
+    """De thermostaat zelf, onbegrensd, als hij een climate-entiteit is.
+
+    De extra kamersensoren leren hun vaste verschil (nachten) en hun zonuren
+    uit de uurstatistiek van de thermostaat, en de correctie van het oude
+    logboek ook. Een climate-entiteit heeft die statistiek niet, en de spiegel
+    ``kamertemperatuur`` kan het niet overnemen: die is al op diezelfde
+    sensoren begrensd. Deze sensor geeft ``current_temperature`` door met
+    ``state_class`` measurement, zodat de recorder er uurgemiddelden van maakt.
+
+    Alleen aangemaakt als de kamertemperatuur op een climate-entiteit staat
+    (``async_setup_entry``); een optiewijziging herlaadt de integratie.
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "kamertemperatuur_thermostaat_ruw"
+    _attr_icon = "mdi:thermostat"
+    _attr_native_unit_of_measurement = "°C"
+    _attr_device_class = "temperature"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, climate_entity: str) -> None:
+        self._entry = entry
+        self._climate = climate_entity
+        self._attr_unique_id = raw_thermostat_unique_id(entry.entry_id)
+        self._attr_device_info = get_device_info(entry.entry_id)
+        self.entity_id = async_generate_entity_id(
+            ENTITY_ID_FORMAT, f"{ENTITY_PREFIX}_{RAW_THERMOSTAT_SLUG}", hass=hass
+        )
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_state_change_event(
+                self.hass, [self._climate], self._handle_change
+            )
+        )
+
+    @callback
+    def _handle_change(self, _event) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> float | None:
+        return get_float_state(self.hass, self._climate)
+
+    @property
+    def available(self) -> bool:
+        return self.native_value is not None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"source_entity": self._climate}
 
 
 class QuattSourceOverviewSensor(SensorEntity):

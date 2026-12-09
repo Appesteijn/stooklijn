@@ -182,6 +182,11 @@ If the active source stops delivering — `unavailable`, `unknown`, or a non-num
 
 Every one of the twelve roles has its own field in **Configure**. Leave it empty for auto-detection, or point it at any sensor you like — including one that belongs to neither integration. Set the outside temperature to your own weather station and the analysis will use it.
 
+**A thermostat that only exists as a climate entity** (Honeywell/Resideo Lyric via [resideo_native](https://github.com/Kosztyk/resideo_native), Tado, Nest, Netatmo, …) can be chosen for **room temperature** and **room setpoint**. Room temperature then reads its `current_temperature` attribute, room setpoint its `temperature` (`target_temp_low` in heat/cool mode; nothing when the thermostat is off, so the fallback setpoint applies). This is useful when the thermostat is wired on/off to the CiC instead of OpenTherm: then Quatt itself has no room temperature. The integration only reads it; the setpoint stays with the thermostat and is never changed. Two things to know:
+
+- A climate entity has no long-term statistics. The integration then adds `sensor.quatt_warmteanalyse_kamertemperatuur_thermostaat_ruw`: the thermostat's own `current_temperature`, never capped, with hourly statistics. The emitter model and the extra room sensors learn from it.
+- That history starts when you pick the thermostat. Extra room sensors start capping after about a week (offsets need 7 nights, the sun hours 14 days); until then the thermostat counts unchanged. The one-time correction of the older log can only cover hours the raw sensor has seen.
+
 ### Mirror sensors
 
 Each role is also published as a `sensor.quatt_warmteanalyse_*` mirror with a fixed entity ID. Dashboards and automations should use these rather than the raw sensors: the mirror keeps one continuous history while the source underneath switches. Its attributes name the entity and integration currently delivering.

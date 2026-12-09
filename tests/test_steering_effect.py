@@ -235,7 +235,7 @@ def _patches(demand=False):
         patch("custom_components.quatt_stooklijn.steering_effect.async_source_entity",
               side_effect=lambda hass, entry_id, role, **kw: ROLES.get(role)),
         patch("custom_components.quatt_stooklijn.steering_effect.get_float_state",
-              side_effect=lambda hass, eid: WAARDEN.get(eid)),
+              side_effect=lambda hass, eid, **kw: WAARDEN.get(eid)),
         patch("custom_components.quatt_stooklijn.steering_effect.resolve_own_entity_id",
               return_value="switch.compensatie"),
         patch.object(QuattSteeringEffectSensor, "_demand_link_active", return_value=demand),
