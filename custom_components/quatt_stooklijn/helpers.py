@@ -104,11 +104,17 @@ class FlowSmoother:
     ) -> None:
         self._tau_s = tau_minutes * 60.0
         self._warmup_s = warmup_minutes * 60.0
-        # Start van de huidige draaiperiode, alleen als die start gezien is
-        # (een stilstand eerst). Na een herstart met draaiende pomp is het
-        # onbekend, en dan is de retour gewoon bruikbaar.
+        # Start van de huidige draaiperiode: na een gemeten stilstand, of de
+        # eerste meting na een herstart als de pomp dan al draait. Of die net
+        # gestart is, is dan onbekend; dan telt hij als opstarten. Tweakers
+        # 08-12-2026: HA herstartte terwijl de pomp aanging (retour 20,4),
+        # het advies rekende op de koude retour en schreef 29 °C, de CiC hing
+        # een half uur op 27-28 °C en de kamer zakte 0,4 K. Het hoogste van
+        # retour en afgiftemodel kost bij een pomp die al lang draait hooguit
+        # de afwijking van het afgiftemodel (~0,4 K), 90 minuten lang.
         self._running_since: datetime | None = None
         self._seen_stop = False
+        self._seen_any = False
         self._average: float | None = None
         # Laatste draaiende meting: die geldt tot de volgende (nulde-orde-houd).
         self._prev_flow: float | None = None
@@ -129,11 +135,13 @@ class FlowSmoother:
         if flow_lph is not None and flow_lph >= MIN_FLOW_LPH:
             if self._average is None:
                 self._average = float(flow_lph)
-            if self._running_since is None and self._seen_stop:
+            if self._running_since is None and (self._seen_stop or not self._seen_any):
                 self._running_since = now
+            self._seen_any = True
             self._prev_flow, self._prev_at = float(flow_lph), now
         else:
             if flow_lph is not None:
+                self._seen_any = True
                 # Alleen een gemeten stilstand. Een sensor die even wegvalt is
                 # geen stop, en de start erna geen koude start.
                 self._seen_stop = True
@@ -143,7 +151,8 @@ class FlowSmoother:
             self._prev_flow = self._prev_at = None
 
     def warming_up(self, now: datetime) -> bool:
-        """Draait de pomp korter dan ``STARTUP_WARMUP_MIN`` na een stilstand?
+        """Draait de pomp korter dan ``STARTUP_WARMUP_MIN`` na een stilstand
+        (of na de eerste meting sinds een herstart)?
 
         Dan is de retour nog water dat stilstond, en zegt
         ``retour + vraag / (1,16 · debiet)`` te weinig; zie ``supply_temp_for``.

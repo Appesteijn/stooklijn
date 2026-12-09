@@ -312,11 +312,16 @@ trok daar in 60–90 minuten bij.
 Daarom rekenen alle adviezen (stooklijn, MPC/1R1C, vooruitblik uur 0) de
 eerste `STARTUP_WARMUP_MIN` (90) minuten na een start met het hoogste van de
 retour en het afgiftemodel. Het hoogste: een retour die al hoger is telt
-meteen. Een start telt alleen na een **gemeten** stilstand (debiet onder
-`MIN_FLOW_LPH`): na een HA-herstart met draaiende pomp is de start onbekend,
-en een sensor die even `unavailable` geeft is geen stop. Op een installatie
-waar de pomp blijft rondpompen verandert er dus niets. Tests:
-`tests/test_opstart_retour.py`.
+meteen. Een start telt na een **gemeten** stilstand (debiet onder
+`MIN_FLOW_LPH`); een sensor die even `unavailable` geeft is geen stop.
+**Draait de pomp bij de eerste meting na een herstart, dan telt dat ook als
+start.** Tot beta.32 gold de start dan als onbekend en de retour als
+bruikbaar; Tweakers 08-12-2026: HA herstartte terwijl de pomp aanging (retour
+20,4), het advies schreef 29 °C, de CiC hing een half uur op 27–28 en de kamer
+zakte 18,8 → 18,4. Draait de pomp al lang, dan kost het hoogste van de twee
+hooguit de afwijking van het afgiftemodel (~0,4 K), 90 minuten na elke
+herstart. Op een installatie waar de pomp blijft rondpompen geldt dat dus ook
+alleen na een herstart. Tests: `tests/test_opstart_retour.py`.
 
 ## De capaciteitsgrens kapt alleen de inhaalterm (`cap_demand`)
 

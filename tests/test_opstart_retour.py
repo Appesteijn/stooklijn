@@ -37,12 +37,31 @@ def _stop_dan_start(s: FlowSmoother, start: datetime) -> None:
 
 class TestStartHerkennen:
 
-    def test_eerste_meting_na_herstart_is_geen_koude_start(self):
-        """Na een HA-herstart met draaiende pomp is de start onbekend; dan
-        is de retour gewoon bruikbaar."""
+    def test_draaiend_na_herstart_telt_als_opstarten(self):
+        """Tweakers 08-12-2026: HA herstartte terwijl de pomp aanging. Of hij
+        net gestart is, is onbekend; dan het hoogste van retour en
+        afgiftemodel, vanaf de eerste meting."""
         s = FlowSmoother()
         s.update(801.0, T0)
+        assert s.warming_up(T0 + timedelta(minutes=30))
+        s.update(801.0, T0 + timedelta(minutes=STARTUP_WARMUP_MIN))
+        assert not s.warming_up(T0 + timedelta(minutes=STARTUP_WARMUP_MIN))
+
+    def test_eerst_onbekend_dan_draaiend(self):
+        """Een sensor die na de herstart eerst unavailable is: de eerste
+        echte meting telt."""
+        s = FlowSmoother()
+        s.update(None, T0)
+        s.update(801.0, T0 + timedelta(minutes=2))
+        assert s.warming_up(T0 + timedelta(minutes=10))
+
+    def test_herstart_met_stilstaande_pomp(self):
+        """Stilstand bij de herstart: het venster begint pas bij de start."""
+        s = FlowSmoother()
+        s.update(0.0, T0)
         assert not s.warming_up(T0 + timedelta(minutes=1))
+        _stop_dan_start(s, T0 + timedelta(hours=2))
+        assert s.warming_up(T0 + timedelta(hours=2, minutes=10))
 
     def test_start_na_stilstand(self):
         s = FlowSmoother()
@@ -68,10 +87,12 @@ class TestStartHerkennen:
 
     def test_wegvallende_sensor_is_geen_stop(self):
         s = FlowSmoother()
-        s.update(801.0, T0)
-        s.update(None, T0 + timedelta(minutes=1))
-        s.update(801.0, T0 + timedelta(minutes=2))
-        assert not s.warming_up(T0 + timedelta(minutes=3))
+        _stop_dan_start(s, T0)
+        na = T0 + timedelta(minutes=STARTUP_WARMUP_MIN + 10)
+        s.update(801.0, na)
+        s.update(None, na + timedelta(minutes=1))
+        s.update(801.0, na + timedelta(minutes=2))
+        assert not s.warming_up(na + timedelta(minutes=3))
 
 
 class TestAanvoerBijOpstarten:
@@ -116,6 +137,15 @@ class TestMpcAdvies:
     def test_net_gestart(self):
         s = FlowSmoother()
         _stop_dan_start(s, datetime.now(timezone.utc) - timedelta(minutes=5))
+        advies, args = self._advies(s)
+        assert args.get("warmup") is True
+        assert advies > 28.0
+
+    def test_herstart_tijdens_start(self):
+        """08-12-2026 21:39: eerste meting na de herstart draait al, retour
+        koud. Tot beta.32 de retour: 29 °C geschreven bij ~33 nodig."""
+        s = FlowSmoother()
+        s.update(801.0, datetime.now(timezone.utc) - timedelta(minutes=5))
         advies, args = self._advies(s)
         assert args.get("warmup") is True
         assert advies > 28.0
