@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.34 — 2026-12-11
+
+- **Melding over de aanvoersensor alleen nog bij een echte afwijking naar
+  beneden** (Tweakers 11-12-2026: CiC-flowmeter −0,30 K onder de uitgang van
+  HP2, zonder sensorfout). Aanvoer lager dan de uitgang van de laatste unit is
+  deels leidingverlies tussen buiten- en binnenunit. Naar boven (fysiek
+  onmogelijk) blijft de grens 0,3 K; naar beneden meldt de integratie pas
+  vanaf 0,8 K (~740 W bij 800 l/h) en trekt de melding onder 0,6 K weer in,
+  met een eigen tekst die ook de leiding als oorzaak noemt. Een openstaande
+  melding van −0,3 K verdwijnt na de update vanzelf.
+
 ## v0.10.7-beta.33 — 2026-12-09
 
 - **Thermostaat als climate-entiteit als bron voor kamer en setpoint**

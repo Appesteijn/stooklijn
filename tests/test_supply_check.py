@@ -164,9 +164,44 @@ class TestMelding:
         assert kw["translation_placeholders"]["supply_entity"] == "sensor.aanvoer"
         assert kw["is_fixable"] is False
 
-    def test_negatieve_afwijking_ook(self, issues):
-        _check(-0.5)._async_evaluate()
+    def test_leidingverlies_geen_melding(self, issues):
+        # CiC Duo hybride 11-12-2026: flowmeter −0,30 K onder hp2-uit, door de
+        # leiding van de buitenunit, niet door de sensor.
+        _check(-0.30)._async_evaluate()
+        _check(-0.7)._async_evaluate()
+        issues.async_create_issue.assert_not_called()
+
+    def test_ver_onder_de_uitgang_wel(self, issues):
+        _check(-0.85)._async_evaluate()
         issues.async_create_issue.assert_called_once()
+        kw = issues.async_create_issue.call_args.kwargs
+        assert kw["translation_key"] == "supply_sensor_offset_low"
+        assert kw["translation_placeholders"]["offset"] == "-0.85"
+        assert kw["translation_placeholders"]["clear"] == "0.6"
+
+    def test_boven_de_uitgang_streng(self, issues):
+        _check(0.30)._async_evaluate()
+        kw = issues.async_create_issue.call_args.kwargs
+        assert kw["translation_key"] == "supply_sensor_offset"
+        assert kw["translation_placeholders"]["clear"] == "0.2"
+
+    def test_oude_melding_op_leidingverlies_verdwijnt(self, issues):
+        # Gemeld door een versie die beide kanten op 0,3 toetste.
+        check = _check(-0.30)
+        check._reported = -0.30
+        check._async_evaluate()
+        issues.async_delete_issue.assert_called_once()
+        assert check._reported is None
+
+    def test_hysterese_onder(self, issues):
+        check = _check(-0.9)
+        check._async_evaluate()
+        check.tracker.offset.return_value = -0.65
+        check._async_evaluate()
+        issues.async_delete_issue.assert_not_called()
+        check.tracker.offset.return_value = -0.5
+        check._async_evaluate()
+        issues.async_delete_issue.assert_called_once()
 
     def test_niet_elke_minuut_opnieuw(self, issues):
         check = _check(0.66)

@@ -19,6 +19,14 @@ de aanvoersensor kan het water niet warmer worden, alleen iets afkoelen. Een
 aanvoer die structureel boven hp2-uit ligt is dus een sensorafwijking. Op een
 solo is hp1-uit de referentie.
 
+**Twee richtingen, twee drempels.** Boven hp2-uit kan de aanvoer niet komen;
+daar is 0,3 K al een sensorfout. Onder hp2-uit wel: de leiding van de buitenunit
+naar de binnenunit verliest warmte. Een CiC-installatie (Duo hybride, 11-12-2026)
+las daardoor −0,30 K, en kreeg een melding over een sensor die niets mankeerde
+en die hij ook niet kan kalibreren — de CiC regelt er zelf op. Naar beneden
+melden we daarom pas vanaf ``RAISE_BELOW_K``: bij 800 l/h ruim 700 W, meer dan
+een geïsoleerde leiding verliest.
+
 **Alleen stabiele momenten.** Bij een start, een stop of een ontdooicyclus lopen
 de twee sensoren tijdelijk uiteen omdat het water er niet tegelijk langskomt.
 Een monster telt daarom pas als de compressortoestand en het stoken minstens
@@ -93,8 +101,15 @@ WINDOW_SAMPLES = 288
 MAX_AGE_S = 14 * 24 * 3600
 #: Melden vanaf deze afwijking, intrekken pas onder de tweede. Bij 800 l/h is
 #: 0,3 K ~280 W. De CiC-flowmeter die als goed geldt bleef een seizoen binnen 0,1 K.
+#: Aanvoer bóven de uitgang van de laatste unit kan fysiek niet: streng.
 RAISE_K = 0.3
 CLEAR_K = 0.2
+#: Aanvoer ónder die uitgang is deels leidingverlies (gemeten −0,30 K op een CiC
+#: zonder sensorfout); pas vanaf ~0,8 K (~740 W bij 800 l/h) is dat geen leiding meer.
+RAISE_BELOW_K = 0.8
+CLEAR_BELOW_K = 0.6
+#: Aparte tekst voor te laag: dan noemt de melding ook de leiding als oorzaak.
+ISSUE_TRANSLATION_KEY_LOW = f"{ISSUE_TRANSLATION_KEY}_low"
 #: Een kalibratie verschuift de sensor in één keer. Als de laatste
 #: ``STEP_RECENT`` monsters zoveel van het hele venster verschillen, tellen
 #: alleen die nog, anders duurt het een dag voordat de melding verdwijnt.
@@ -318,7 +333,10 @@ class SupplySensorCheck:
         offset = self.tracker.offset()
         if offset is None:
             return
-        if abs(offset) >= RAISE_K:
+        low = offset < 0
+        raise_k = RAISE_BELOW_K if low else RAISE_K
+        clear_k = CLEAR_BELOW_K if low else CLEAR_K
+        if abs(offset) >= raise_k:
             # Alleen bij openen of een merkbaar ander getal: de issue-registry
             # schrijft elke wijziging naar schijf, en dit loopt elke minuut.
             if self._reported is not None and abs(offset - self._reported) < 0.05:
@@ -330,13 +348,13 @@ class SupplySensorCheck:
                 self.issue_id,
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
-                translation_key=ISSUE_TRANSLATION_KEY,
+                translation_key=ISSUE_TRANSLATION_KEY_LOW if low else ISSUE_TRANSLATION_KEY,
                 translation_placeholders={
                     "supply_entity": self._pair[0] or "?",
                     "reference_entity": self._pair[1] or "?",
                     "offset": f"{offset:+.2f}",
                     "hours": f"{hours:.0f}",
-                    "clear": f"{CLEAR_K:.1f}",
+                    "clear": f"{clear_k:.1f}",
                 },
             )
             if self._reported is None:
@@ -345,6 +363,6 @@ class SupplySensorCheck:
                     self._pair[0], offset, self._pair[1],
                 )
             self._reported = offset
-        elif abs(offset) < CLEAR_K:
+        elif abs(offset) < clear_k:
             ir.async_delete_issue(self._hass, DOMAIN, self.issue_id)
             self._reported = None
