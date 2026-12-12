@@ -3,7 +3,7 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## Nog niet uitgebracht
+## v0.10.7-beta.35 — 2026-12-12
 
 - **Nieuwe schaduwsensor `warmtevraag_met_zon`.** De warmtevraag rekent met één
   vast nulpunt, maar dat schuift met de zon van de dag (testhuis, oktober tot
