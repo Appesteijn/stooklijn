@@ -54,6 +54,14 @@ def calc_heat_demand(slope: float, intercept: float, t_outdoor: float) -> float:
     return max(0.0, slope * t_outdoor + intercept)
 
 
+def _date_label(idx) -> str | None:
+    """De dag van een rij uit het dagframe als ``JJJJ-MM-DD``, of None."""
+    stamp = pd.to_datetime(idx, errors="coerce")
+    if pd.isna(stamp):
+        return None
+    return stamp.strftime("%Y-%m-%d")
+
+
 def classify_heat_mode(heat_per_hour: pd.Series) -> pd.Series:
     """Classify the operating mode of each record from its net heat delivery (W).
 

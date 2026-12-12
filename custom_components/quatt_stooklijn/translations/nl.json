@@ -334,6 +334,9 @@
       "model_benchmark": {
         "name": "Modelvergelijking"
       },
+      "solar_demand": {
+        "name": "Warmtevraag met zon (schaduw)"
+      },
       "solar_forecast": {
         "name": "Zonverwachting"
       },

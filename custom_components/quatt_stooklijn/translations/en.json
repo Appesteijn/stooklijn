@@ -334,6 +334,9 @@
       "model_benchmark": {
         "name": "Model comparison"
       },
+      "solar_demand": {
+        "name": "Heat demand with sun (shadow)"
+      },
       "solar_forecast": {
         "name": "Sun forecast"
       },

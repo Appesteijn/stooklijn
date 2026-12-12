@@ -334,6 +334,9 @@
       "model_benchmark": {
         "name": "Comparaison des modèles"
       },
+      "solar_demand": {
+        "name": "Demande de chaleur avec soleil (fantôme)"
+      },
       "solar_forecast": {
         "name": "Prévision solaire"
       },

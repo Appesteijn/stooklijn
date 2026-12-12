@@ -1599,6 +1599,37 @@ views:
             grid_options:
               columns: full
               rows: auto
+          - type: markdown
+            title: Warmtevraag met zon — schaduwmeting, stuurt niets
+            content: >
+              {% set s = 'sensor.quatt_warmteanalyse_warmtevraag_met_zon' %}
+
+              {% set score = state_attr(s, 'score') %}
+
+              {% if state_attr(s, 'reden') %}*Nog geen waarde: {{ state_attr(s,
+              'reden') }}.*{% elif has_value(s) %}Met de zonverwachting van
+              vandaag ({{ state_attr(s, 'zon_verwacht_kwh_m2') }} kWh/m²) zou de
+              vraag nu **{{ states(s) }} W** zijn, tegen {{ state_attr(s,
+              'vraag_vast_w') }} W met het vaste nulpunt. Het nulpunt schuift
+              dan van {{ state_attr(s, 'nulpunt_vast') }} naar {{ state_attr(s,
+              'nulpunt_met_zon') }} °C.{% endif %}
+
+
+              {% if score and score.dagen > 0 %}Gemiddelde fout per dag tegen de
+              geleverde warmte, over {{ score.dagen }} dagen{% if
+              score.waarvan_teruggevuld %} ({{ score.waarvan_teruggevuld }}
+              teruggevuld){% endif %}. Elke dag leert alleen van de dagen ervoor.
+
+
+              {% set ns = namespace(tbl='| Nulpunt | Alle dagen | Donker | Zonnig |\n|:--|--:|--:|--:|\n') %}{% for key, naam in [('vast', 'Vast (zoals nu)'), ('zonder_zon', 'Bijgeleerd, zonder zon'), ('met_zon', '**Met zonverwachting**'), ('zon_achteraf', 'Met de zon achteraf')] %}{% set ns.tbl = ns.tbl ~ '| ' ~ naam ~ ' | ' ~ score.alle[key].fout_w | default('—') ~ ' W | ' ~ score.donker[key].fout_w | default('—') ~ ' W | ' ~ score.zonnig[key].fout_w | default('—') ~ ' W |\n' %}{% endfor %}
+
+              {{ ns.tbl }}
+
+              {% else %}*Nog geen score: eerst twee weken stookdagen om van te
+              leren.*{% endif %}
+            grid_options:
+              columns: full
+              rows: auto
           - type: custom:apexcharts-card
             header:
               title: Leren over de zon — per meting

@@ -334,6 +334,9 @@
       "model_benchmark": {
         "name": "Modellvergleich"
       },
+      "solar_demand": {
+        "name": "Wärmebedarf mit Sonne (Schatten)"
+      },
       "solar_forecast": {
         "name": "Sonnenprognose"
       },

@@ -5,6 +5,14 @@ commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
 ## Nog niet uitgebracht
 
+- **Nieuwe schaduwsensor `warmtevraag_met_zon`.** De warmtevraag rekent met één
+  vast nulpunt, maar dat schuift met de zon van de dag (testhuis, oktober tot
+  december 2026: 18,4 °C op een donkere dag, 15,2 °C op een zonnige). De sensor
+  rekent met de zonverwachting van de avond ervóór en zet dat per dag naast de
+  geleverde warmte, samen met het vaste nulpunt en een bijgeleerd nulpunt zonder
+  zon. Hij stuurt niets; bedoeld om in het voorjaar te beoordelen. De afgelopen
+  maand wordt bij de eerste start teruggevuld. Nieuwe kaart onder *Zon* op het
+  dashboard.
 - **Geen Power House-kalibratie zolang een Duo op één warmtepomp draait.**
   OpenQuatt kan een Duo sinds v0.64.0 op "HP1 only" of "HP2 only" zetten. De
   capaciteit achter het advies is met twee units gemeten en is dan te hoog. De

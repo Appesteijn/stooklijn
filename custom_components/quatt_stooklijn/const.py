@@ -361,6 +361,9 @@ PV_ORIENTATION_HISTORY_DAYS = 365
 PV_ORIENTATION_REFRESH_HOURS = 24
 # Opslag van de zonverwachtingen per vooruitkijktijd (dertig dagen).
 SOLAR_FORECAST_LOG_STORAGE_KEY = "quatt_stooklijn.solar_forecast_log"
+# Opslag van de schaduwmeting "warmtevraag met zon" (dagen, zie
+# analysis/solar_demand.py).
+SOLAR_DEMAND_STORAGE_KEY = "quatt_stooklijn.solar_demand"
 
 # Hoe ver vooruit en met welke resolutie de afkoeling wordt gesimuleerd.
 COAST_MAX_HOURS = 12

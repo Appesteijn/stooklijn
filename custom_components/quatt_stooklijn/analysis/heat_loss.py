@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .utils import (
+    _date_label,
     calc_r2,
     cop_energy,
     robust_linear_fit,
@@ -31,6 +32,10 @@ class HeatLossResult:
 
     # Heat demand at specific temperatures (with COP if available)
     heat_at_temps: dict[int, dict] | None = None
+
+    # Alle dagen met datum, ook zonder warmtevraag (analysis/solar_demand.py).
+    # Niet in een sensorattribuut: het zijn er honderden.
+    days: list[dict] | None = None
 
 
 # COP per buitentemperatuur in de tabel "Warmtevraag per temperatuur": de stookdagen
@@ -119,6 +124,15 @@ def calculate_heat_loss(
         return result
 
     plot_data = df_daily[cols_needed].replace([np.inf, -np.inf], np.nan).dropna()
+
+    result.days = [
+        {
+            "date": _date_label(idx),
+            "temp": round(float(row["avg_temperatureOutside"]), 2),
+            "heat": round(float(row["totalHeatPerHour"]), 1),
+        }
+        for idx, row in plot_data.iterrows()
+    ]
 
     if len(plot_data) < 5:
         return result

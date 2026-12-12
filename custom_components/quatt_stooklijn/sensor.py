@@ -136,6 +136,7 @@ from .const import (
     DEFAULT_ORIENTATION_AZIMUTH,
     PV_ORIENTATION_HISTORY_DAYS,
     PV_ORIENTATION_REFRESH_HOURS,
+    SOLAR_DEMAND_STORAGE_KEY,
     SOLAR_FORECAST_LOG_STORAGE_KEY,
     MPC_CATCHUP_FACTOR,
     MPC_SUPPLY_TEMP_MAX,
@@ -208,6 +209,7 @@ _COMPRESSOR_STORE_KEYS = {
 }
 from .highres_log import SAMPLE_INTERVAL, HighResLogStore
 from .room_temperature import async_room_temperature, room_value
+from .analysis.solar_demand import SolarDemandLog, day_sums
 from .analysis.solar_forecast_log import SolarForecastLog
 from .analysis.solar_input import SCALE_MEASURED, Orientation
 from .thermal_store import ThermalModelStore
@@ -540,6 +542,8 @@ async def async_setup_entry(
     if async_has_quatt(hass):
         entities.append(QuattPowerHouseCalibrationSensor(hass, coordinator, entry))
     entities.append(QuattHeatDemandSensor(hass, coordinator, entry))
+    # Schaduwmeting: dezelfde vraag, met de zonverwachting van de dag erin.
+    entities.append(QuattSolarDemandSensor(hass, coordinator, entry, mpc_sensor))
 
     # Schaduwmeting van de prijsverschuiving — alleen als er een tarief is
     # ingesteld. Zonder tarief valt er niets te meten, en een sensor die altijd
@@ -1468,6 +1472,25 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
             cfg.get(CONF_ROOM_SETPOINT_FALLBACK, DEFAULT_ROOM_SETPOINT),
             "terugval",
         )
+
+    def forecast_hours(self) -> list[tuple[datetime, float | None]]:
+        """De opgehaalde straling als (begin van het uur, W/m²), in lokale tijd.
+
+        Leeg als de ophaling te oud is. De stempel is het eind van het uur; zie
+        ``_solar_radiation_at``.
+        """
+        if not self._solar_forecast_is_fresh:
+            return []
+        tz = dt_util.get_default_time_zone()
+        out = []
+        for stamp, value in zip(self._solar_times, self._solar_radiation):
+            try:
+                end = datetime.fromisoformat(stamp).replace(tzinfo=tz)
+            except (TypeError, ValueError):
+                continue
+            start = end.astimezone(timezone.utc) - timedelta(hours=1)
+            out.append((start.astimezone(tz), value))
+        return out
 
     @property
     def _solar_forecast_is_fresh(self) -> bool:
@@ -5352,6 +5375,163 @@ class QuattHeatDemandSensor(
             bool(rated is not None and value is not None and value > rated)
         )
         return attrs
+
+
+class QuattSolarDemandSensor(QuattHeatDemandSensor):
+    """Schaduwmeting: de warmtevraag als die de zon van vandaag kende.
+
+    **Deze sensor stuurt niets aan** en hoort niet in de bronhelper van
+    OpenQuatt: de firmware trekt de zon via de kamer al af (zie
+    ``heat_demand.py``). De stand is ``warmtevraag`` met een nulpunt dat meebeweegt
+    met de zonverwachting die de avond ervóór bekend was; ``score`` zet achteraf
+    per dag beide naast de geleverde warmte. Zie ``analysis/solar_demand.py``.
+    """
+
+    _attr_translation_key = "solar_demand"
+    _attr_icon = "mdi:home-sun-outline"
+    # Verandert met elke buitentemperatuur; de score is uit de opslag na te rekenen.
+    _unrecorded_attributes = frozenset({"score"})
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        coordinator: QuattStooklijnCoordinator,
+        entry: ConfigEntry,
+        mpc_sensor: QuattMpcSensor,
+    ) -> None:
+        super().__init__(hass, coordinator, entry)
+        self._mpc = mpc_sensor
+        self._attr_unique_id = f"{entry.entry_id}_solar_demand"
+        self.entity_id = async_generate_entity_id(
+            ENTITY_ID_FORMAT, f"{ENTITY_PREFIX}_warmtevraag_met_zon", hass=hass
+        )
+        self._store = Store(hass, 1, SOLAR_DEMAND_STORAGE_KEY)
+        self._log = SolarDemandLog()
+        self._loaded = False
+        self._seeded = False
+        self._score: dict | None = None
+        # (dag, U) waarvoor de modellen gelden, en die modellen.
+        self._fit_key: tuple | None = None
+        self._fit = None
+        self._fit_no_sun = None
+
+    async def async_added_to_hass(self) -> None:
+        try:
+            self._log = SolarDemandLog.from_dict(await self._store.async_load())
+        except Exception:
+            _LOGGER.warning("Dagen van de warmtevraag met zon laden mislukt", exc_info=True)
+        self._loaded = True
+        # Daarna pas de listeners en de hartslag van de warmtevraag.
+        await super().async_added_to_hass()
+        self._collect()
+
+    @callback
+    def _handle_heartbeat(self, _now) -> None:
+        self._collect()
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._collect()
+        super()._handle_coordinator_update()
+
+    @property
+    def _u(self) -> float | None:
+        data = self.coordinator.data
+        u = data.heat_loss_hp.heat_loss_coefficient if data is not None else None
+        return float(u) if u and u > 0 else None
+
+    @callback
+    def _collect(self) -> None:
+        """Verwachting en gemeten dagen overnemen; opslaan en rekenen bij nieuws."""
+        if not self._loaded:
+            return
+        from .discovery import ROLE_PH_ZERO_POWER_TEMP
+
+        today = dt_util.now().date()
+        openquatt = self._openquatt()
+        zero = self._zero_point(openquatt)
+        controller = openquatt.get(ROLE_PH_ZERO_POWER_TEMP)
+        if controller and get_float_state(self.hass, controller) is None:
+            # De regelaar is nog niet wakker: zijn nulpunt is dan even het
+            # gemeten balanspunt, en dat hoort niet in de bewaarde dagen.
+            zero = None
+        zero = zero[0] if zero else None
+        changed = False
+        # Eén keer terugvullen, zodra het uurlogboek en een nulpunt er zijn.
+        # Dagen die al opgeslagen zijn blijven staan.
+        if not self._seeded and self._mpc._solar_forecast_loaded and zero is not None:
+            self._seeded = True
+            changed |= self._log.seed(
+                self._mpc.solar_forecast_log, today,
+                lambda ts: dt_util.as_local(dt_util.utc_from_timestamp(ts)), zero,
+            ) > 0
+        changed |= self._log.record_forecast(
+            today, day_sums(self._mpc.forecast_hours()), zero
+        )
+        data = self.coordinator.data
+        rows = data.heat_loss_hp.days if data is not None else None
+        # Alleen gemeten dagen veranderen de modellen en de score; een nieuwe
+        # ophaling van vandaag of morgen niet.
+        measured = self._log.record_measured(today, rows or ())
+        if changed or measured:
+            self._log.prune(today)
+            self._store.async_delay_save(self._log.to_dict, 60)
+        u = self._u
+        if u is None:
+            return
+        key = (today, u)
+        if measured or key != self._fit_key:
+            self._fit_key = key
+            self._fit = self._log.fit_before(today, u)
+            self._fit_no_sun = self._log.fit_before(today, u, "zonder_zon")
+            self._score = self._log.score(u)
+
+    def _with_sun(self) -> tuple[float | None, str | None]:
+        """(vraag in W, waarom er geen is)."""
+        u = self._u
+        if u is None:
+            return None, "nog geen warmteverliesanalyse"
+        if self._fit is None:
+            return None, "nog te weinig stookdagen met een zonverwachting"
+        sun = self._log.sun_for(dt_util.now().date())
+        if sun is None:
+            return None, "geen zonverwachting voor vandaag"
+        t_out = self._outdoor_temp()
+        if t_out is None:
+            return None, "geen verse buitentemperatuur"
+        return round(self._fit.demand(u, t_out, sun[0])), None
+
+    @property
+    def native_value(self) -> float | None:
+        return self._with_sun()[0]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        value, reden = self._with_sun()
+        fixed = self._demand(self._openquatt())
+        sun = self._log.sun_for(dt_util.now().date())
+        u, fit = self._u, self._fit
+        zero = self._zero_point()
+        return {
+            "gekoppeld": False,
+            "reden": reden,
+            "vraag_vast_w": fixed,
+            "verschil_w": value - fixed if value is not None and fixed is not None else None,
+            "zon_verwacht_kwh_m2": round(sun[0], 2) if sun else None,
+            "zon_van_tevoren": sun[1] if sun else None,
+            "nulpunt_met_zon": (
+                round(fit.effective_zero_point(u, sun[0]), 2) if fit and sun and u else None
+            ),
+            "nulpunt_vast": round(zero[0], 2) if zero else None,
+            "nulpunt_zonder_zon": (
+                round(self._fit_no_sun.zero_point, 2) if self._fit_no_sun else None
+            ),
+            "nulpunt_donkere_dag": round(fit.zero_point, 2) if fit else None,
+            "minder_w_per_kwh_m2": round(fit.watt_per_kwh, 1) if fit else None,
+            "leerdagen": fit.days if fit else 0,
+            "score": self._score,
+        }
 
 
 class QuattPriceShiftSensor(QuattHeatDemandSensor):

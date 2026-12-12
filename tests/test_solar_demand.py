@@ -1,0 +1,270 @@
+"""Schaduwmeting: warmtevraag met de zonverwachting van de dag."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+import json
+import math
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+from zoneinfo import ZoneInfo
+
+import pytest
+
+import custom_components.quatt_stooklijn.sensor as sensor_mod
+from custom_components.quatt_stooklijn.analysis.heat_loss import (
+    HeatLossResult,
+    calculate_heat_loss,
+)
+from custom_components.quatt_stooklijn.analysis.solar_demand import (
+    MIN_LEARN_DAYS,
+    Day,
+    SolarDemandLog,
+    day_sums,
+    fit,
+)
+from custom_components.quatt_stooklijn.analysis.solar_forecast_log import SolarForecastLog
+from custom_components.quatt_stooklijn.coordinator import QuattStooklijnData
+from custom_components.quatt_stooklijn.sensor import QuattSolarDemandSensor
+
+from tests.test_mpc_attributen_json import json_bytes
+
+AMS = ZoneInfo("Europe/Amsterdam")
+U, T0, K = 280.0, 18.5, 400.0      # K in W per kWh/m²
+VAST = 16.5
+START = date(2026, 11, 1)
+
+
+def _zon(i):
+    return 0.3 + 1.2 * ((i * 7) % 10) / 10
+
+
+def _temp(i):
+    return 4.0 + 3.0 * math.sin(i)
+
+
+def _huis(dagen=40, verwacht=None):
+    """Een huis dat precies doet wat het model zegt."""
+    log = SolarDemandLog()
+    for i in range(dagen):
+        zon = _zon(i)
+        log.days[START + timedelta(days=i)] = Day(
+            sun_ahead=verwacht(i) if verwacht else zon, sun_latest=zon,
+            heat_w=U * (T0 - _temp(i)) - K * zon, temp=_temp(i), zero_point=VAST)
+    return log
+
+
+class TestDagsom:
+    def test_lokale_dag_in_kwh(self):
+        uren = [(datetime(2026, 12, 12, h, tzinfo=AMS), 100.0 if 10 <= h < 15 else 0.0)
+                for h in range(24)]
+        assert day_sums(uren) == {date(2026, 12, 12): pytest.approx(0.5)}
+
+    def test_halve_dag_telt_niet(self):
+        assert day_sums([(datetime(2026, 12, 12, h), 100.0) for h in range(12)]) == {}
+
+
+class TestLeren:
+    def test_vindt_nulpunt_en_zon_terug(self):
+        f = _huis().fit_before(START + timedelta(days=40), U)
+        assert f.zero_point == pytest.approx(T0)
+        assert f.watt_per_kwh == pytest.approx(K)
+
+    def test_te_weinig_dagen(self):
+        log = _huis(MIN_LEARN_DAYS - 1)
+        assert log.fit_before(START + timedelta(days=60), U) is None
+
+    def test_leert_niet_van_de_dag_zelf_of_later(self):
+        log = _huis()
+        dag = START + timedelta(days=20)
+        voor = log.fit_before(dag, U)
+        for d in log.days:
+            if d >= dag:
+                log.days[d].heat_w = 9999.0
+        assert log.fit_before(dag, U) == voor
+
+    def test_zon_verhoogt_de_vraag_nooit(self):
+        f = fit([(s, 2000 + 500 * s, 5.0) for s in range(20)], U)
+        assert f.watt_per_kwh == 0.0
+
+    def test_niet_doortrekken_boven_de_zonnigste_dag(self):
+        f = _huis().fit_before(START + timedelta(days=40), U)
+        assert f.demand(U, 5.0, 9.0) == f.demand(U, 5.0, f.max_sun)
+
+    def test_dag_zonder_warmte_leert_niet_mee(self):
+        log = _huis()
+        voor = log.fit_before(START + timedelta(days=40), U)
+        log.days[START + timedelta(days=39)].heat_w = 0.0
+        na = log.fit_before(START + timedelta(days=40), U)
+        assert na.days == voor.days - 1 and na.zero_point == pytest.approx(T0)
+
+
+class TestScore:
+    def test_juiste_zon_geen_fout(self):
+        s = _huis().score(U)
+        assert s["dagen"] == 40 - MIN_LEARN_DAYS
+        assert s["alle"]["met_zon"]["fout_w"] == 0
+        assert s["alle"]["vast"]["fout_w"] > 100
+        assert s["alle"]["zonder_zon"]["fout_w"] > 50
+        assert s["donker"]["vast"]["afwijking_w"] < s["zonnig"]["vast"]["afwijking_w"]
+
+    def test_slechte_verwachting_is_te_onderscheiden(self):
+        s = _huis(verwacht=lambda i: _zon(i + 3)).score(U)["alle"]
+        assert s["zon_achteraf"]["fout_w"] == 0
+        assert s["met_zon"]["fout_w"] > 50
+
+    def test_alle_varianten_over_dezelfde_dagen(self):
+        log = _huis()
+        log.days[START + timedelta(days=30)].sun_ahead = None
+        s = log.score(U)
+        assert {v["dagen"] for v in s["alle"].values()} == {s["dagen"]}
+
+    def test_zonnige_dag_zonder_warmte_telt_zomer_en_koelen_niet(self):
+        log = _huis()
+        n = log.score(U)["dagen"]
+        extra = START + timedelta(days=40)
+        log.days[extra] = Day(1.5, 1.5, 0.0, 10.0, VAST)      # vast vraagt, niets nodig
+        assert log.score(U)["dagen"] == n + 1
+        log.days[extra] = Day(1.5, 1.5, 0.0, 25.0, VAST)      # zomer
+        assert log.score(U)["dagen"] == n
+        log.days[extra] = Day(1.5, 1.5, -500.0, 10.0, VAST)   # koelen
+        assert log.score(U)["dagen"] == n
+
+    def test_leeg(self):
+        assert SolarDemandLog().score(U)["dagen"] == 0
+
+
+class TestVastleggen:
+    def test_verwachting_ligt_om_middernacht_vast(self):
+        log, d = SolarDemandLog(), START
+        log.record_forecast(d - timedelta(days=1), {d: 1.0}, 16.5)
+        log.record_forecast(d - timedelta(days=1), {d: 1.2}, 16.5)
+        assert log.record_forecast(d, {d: 0.4}, 17.0)
+        dag = log.days[d]
+        assert (dag.sun_ahead, dag.sun_latest, dag.zero_point) == (1.2, 0.4, 16.5)
+        assert log.sun_for(d) == (1.2, True)
+
+    def test_pas_overdag_gestart(self):
+        log = SolarDemandLog()
+        log.record_forecast(START, {START: 0.8}, 16.5)
+        assert log.sun_for(START) == (0.8, False)
+
+    def test_lopende_dag_en_onbekende_dag_krijgen_geen_meting(self):
+        log = SolarDemandLog()
+        log.record_forecast(START, {START: 0.8}, 16.5)
+        rij = [{"date": START.isoformat(), "heat": 2000, "temp": 5},
+               {"date": "2026-10-01", "heat": 2000, "temp": 5}, {"date": None}]
+        assert not log.record_measured(START, rij)
+        assert log.record_measured(START + timedelta(days=1), rij)
+        assert log.days[START].heat_w == 2000 and len(log) == 1
+
+    def test_rondreis_json(self):
+        log = _huis(3)
+        terug = SolarDemandLog.from_dict(json.loads(json.dumps(log.to_dict())))
+        assert terug.days == log.days
+        assert len(SolarDemandLog.from_dict({"days": {"x": [1], "2026-11-01": None}})) == 0
+
+    def test_terugvullen_gebruikt_de_vroegste_verwachting(self):
+        uurlog = SolarForecastLog()
+        begin = datetime(2026, 11, 10, tzinfo=AMS)
+        for h in range(24):
+            start = int((begin + timedelta(hours=h)).timestamp())
+            uurlog._f[start] = {0: 50.0, 12: 100.0}
+        lokaal = lambda ts: datetime.fromtimestamp(ts, AMS)  # noqa: E731
+        log = SolarDemandLog()
+        assert log.seed(uurlog, date(2026, 11, 12), lokaal, 16.5) == 1
+        dag = log.days[date(2026, 11, 10)]
+        assert (dag.sun_ahead, dag.sun_latest, dag.seeded) == (2.4, 1.2, True)
+        # Alleen korte vooruitkijktijden: geen eerlijke voorspelling, dus niet.
+        for slot in uurlog._f.values():
+            slot.pop(12)
+        assert SolarDemandLog().seed(uurlog, date(2026, 11, 12), lokaal, 16.5) == 0
+
+
+def test_warmteverliesanalyse_geeft_alle_dagen_met_datum():
+    import pandas as pd
+
+    df = pd.DataFrame(
+        {"avg_temperatureOutside": [5.0, 6.0, 20.0], "totalHeatPerHour": [3000.0, 2800.0, 0.0]},
+        index=pd.to_datetime(["2026-12-01", "2026-12-02", "2026-12-03"]))
+    assert calculate_heat_loss(df).days[-1] == {"date": "2026-12-03", "temp": 20.0, "heat": 0.0}
+
+
+class TestSensor:
+    NU = datetime(2026, 12, 12, 10, 0, tzinfo=AMS)
+
+    def _sensor(self, monkeypatch, log=None, controller=None, t_out=5.0):
+        monkeypatch.setattr(sensor_mod.dt_util, "now", lambda *a: self.NU)
+
+        class _Fake(QuattSolarDemandSensor):
+            _outdoor_entity = "sensor.buiten"
+
+            def _openquatt(self):
+                return controller or {}
+
+        s = _Fake.__new__(_Fake)
+        dagen = [{"date": d.isoformat(), "heat": v.heat_w, "temp": v.temp}
+                 for d, v in (log or SolarDemandLog()).days.items()]
+        s.coordinator = SimpleNamespace(data=QuattStooklijnData(heat_loss_hp=HeatLossResult(
+            heat_loss_coefficient=U, balance_point=VAST, days=dagen)))
+        vandaag = self.NU.replace(hour=0)
+        s._mpc = SimpleNamespace(
+            _solar_forecast_loaded=True, solar_forecast_log=SolarForecastLog(),
+            forecast_hours=lambda: [
+                (vandaag + timedelta(hours=h), 100.0 if 10 <= h % 24 < 20 else 0.0)
+                for h in range(47)])
+        s.hass = MagicMock()
+        staat = SimpleNamespace(state=str(t_out), attributes={},
+                                last_reported=datetime.now(timezone.utc),
+                                last_updated=datetime.now(timezone.utc))
+        s.hass.states.get = lambda e: staat if e == "sensor.buiten" else None
+        s._store = MagicMock()
+        s._stale_logged = False
+        s._log, s._loaded, s._seeded = log or SolarDemandLog(), True, False
+        s._score = s._fit_key = s._fit = s._fit_no_sun = None
+        return s
+
+    def test_vraag_met_zon(self, monkeypatch):
+        s = self._sensor(monkeypatch, _huis())
+        s._collect()
+        assert s.native_value == round(U * (T0 - 5.0) - K * 1.0)
+        a = s.extra_state_attributes
+        assert a["gekoppeld"] is False and a["reden"] is None
+        assert a["vraag_vast_w"] == round(U * (VAST - 5.0))
+        assert a["zon_verwacht_kwh_m2"] == 1.0 and a["zon_van_tevoren"] is False
+        assert a["score"]["dagen"] > 0
+        json_bytes(a)
+        s._store.async_delay_save.assert_called_once()
+
+    def test_tweede_keer_geen_nieuws_geen_schrijfactie(self, monkeypatch):
+        s = self._sensor(monkeypatch, _huis())
+        s._collect()
+        score = s._score
+        s._collect()
+        s._store.async_delay_save.assert_called_once()
+        assert s._score is score
+
+    def test_zonder_leerdagen_een_reden(self, monkeypatch):
+        s = self._sensor(monkeypatch)
+        s._collect()
+        assert s.native_value is None
+        assert "stookdagen" in s.extra_state_attributes["reden"]
+        json_bytes(s.extra_state_attributes)
+
+    def test_slapende_regelaar_bewaart_geen_nulpunt(self, monkeypatch):
+        from custom_components.quatt_stooklijn.discovery import ROLE_PH_ZERO_POWER_TEMP
+
+        s = self._sensor(monkeypatch, controller={ROLE_PH_ZERO_POWER_TEMP: "number.oq_t0"})
+        s._collect()
+        assert s._log.days[self.NU.date()].zero_point is None
+        assert not s._seeded
+
+    def test_verwachte_uren_zijn_het_begin_van_het_uur(self, monkeypatch):
+        monkeypatch.setattr(sensor_mod.dt_util, "get_default_time_zone", lambda: AMS)
+        mpc = sensor_mod.QuattMpcSensor.__new__(sensor_mod.QuattMpcSensor)
+        mpc._solar_times, mpc._solar_radiation = ["2026-12-12T00:00", "2026-12-12T11:00"], [0, 80]
+        mpc._solar_fetched_at = sensor_mod.dt_util.utcnow()
+        uren = mpc.forecast_hours()
+        assert [u[0].isoformat()[:13] for u in uren] == ["2026-12-11T23", "2026-12-12T10"]
+        mpc._solar_fetched_at -= timedelta(hours=9)
+        assert mpc.forecast_hours() == []

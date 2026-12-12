@@ -28,6 +28,7 @@ from ..const import (
 )
 from ..helpers import power_unit_factor
 from .utils import (
+    _date_label,
     MODE_HEATING,
     calc_r2,
     classify_heat_mode,
@@ -86,14 +87,6 @@ class StooklijnResult:
 
     # Hourly COP data for dashboard
     cop_scatter_data: list[dict] | None = None
-
-
-def _date_label(idx) -> str | None:
-    """De dag van een rij uit het dagframe als ``JJJJ-MM-DD``, of None."""
-    stamp = pd.to_datetime(idx, errors="coerce")
-    if pd.isna(stamp):
-        return None
-    return stamp.strftime("%Y-%m-%d")
 
 
 def measured_capacity_steps(temps, powers) -> list[list[float]]:

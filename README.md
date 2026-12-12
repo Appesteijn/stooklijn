@@ -352,6 +352,7 @@ Each carries `source_entity`, `source_integration`, `candidates` and `switched_a
 | `compressorstarts` | starts/uur | Compressor starts in the last hour — see [Short cycling](#short-cycling) |
 | `cop_prestatie` | — | Efficiency against this installation's own norm at the same outdoor temperature and the same half of the season — see [Judging a change](#judging-a-change) |
 | `zonverwachting` | W/m² | Mean error of the Open-Meteo sun forecast three hours ahead; attribute `per_vooruitkijktijd` has the error per lead time (1, 2, 3, 6, 12 h), next to "keep the current clearness" when a sun sensor is set — see [Solar gain correction](#solar-gain-correction) |
+| `warmtevraag_met_zon` | W | What `warmtevraag` would be if it knew today's sun forecast; attribute `score` compares both with the heat actually delivered. Shadow only: it controls nothing, see [Solar gain correction](#solar-gain-correction) |
 | `prijsverschuiving` | EUR | Predicted savings, summed per day, had heat demand been shifted to cheaper hours — only when a tariff is configured, see [Price shift](#price-shift-shadow-measurement) |
 | `plan_nu` | W | The heat output of the current quarter hour in the shifted price plan, next to the flat output, the matching setpoint shift and (with the emitter model) supply temperature. Shadow only: it controls nothing |
 
@@ -451,6 +452,17 @@ Until there is enough PV history nothing is learned, and the integration calcula
 The Zon card on the dashboard says the same in words.
 
 The `zonverwachting` sensor records, at every fetch, what Open-Meteo expects for the next twelve hours, and later scores that against what came: measured with the sun sensor, or without one against the last forecast for the same hour. That is the groundwork for control that takes the sun of the coming hours into account.
+
+**Heat demand with sun (shadow).** `warmtevraag` uses one fixed zero point, the outdoor temperature at which the house needs no heat. In reality that point moves with the sun of the day: on the house this was measured on from 18.4 °C on a dark day to 15.2 °C on a sunny one (October–December 2026). `warmtevraag_met_zon` runs alongside with a zero point that follows the Open-Meteo forecast for the whole day, as it stood the evening before. It controls nothing. **Do not point the OpenQuatt source helper at it**: the firmware already takes the sun into account through the room temperature.
+
+Every day is scored afterwards against the heat that was delivered, with a model that only learned from the days before it (at least 14 heating days, at most the last 60). Attribute `score` has the mean error (`fout_w`) and the bias (`afwijking_w`, predicted minus delivered) for all days, dark and sunny days, and per month, for four variants:
+
+- `vast`: the fixed zero point, as published today;
+- `zonder_zon`: a relearned zero point without sun. The difference with `met_zon` is what knowing the sun adds;
+- `met_zon`: with the forecast of the evening before;
+- `zon_achteraf`: with the last forecast for the day itself. If this one wins and `met_zon` does not, the forecast is the weak link.
+
+On installation the days of the past month are filled in from the stored sun forecasts. Those were made up to twelve hours ahead instead of the evening before, so they score slightly too well; `waarvan_teruggevuld` says how many there are. The delivered heat also contains what the room correction of the controller did, so the score says how close the demand is to the delivery, not how much comfort it brings.
 
 ### The sensors write nothing
 

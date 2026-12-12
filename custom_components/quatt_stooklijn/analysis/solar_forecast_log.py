@@ -90,6 +90,14 @@ class SolarForecastLog:
             return None
         return slot[min(slot)]
 
+    def earliest(self, start: int) -> tuple[int, float] | None:
+        """(vooruitkijktijd, verwachting) van de vroegste ophaling voor dit uur."""
+        slot = self._f.get(int(start))
+        if not slot:
+            return None
+        lead = max(slot)
+        return lead, slot[lead]
+
     def lead_factor(
         self,
         now_ts: float,
