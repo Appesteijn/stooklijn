@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **Geen Power House-kalibratie zolang een Duo op één warmtepomp draait.**
+  OpenQuatt kan een Duo sinds v0.64.0 op "HP1 only" of "HP2 only" zetten. De
+  capaciteit achter het advies is met twee units gemeten en is dan te hoog. De
+  sensor meldt nu "geen advies: één warmtepomp actief", met uitleg in
+  `toelichting` en de stand in `enkelvoudig_bedrijf`. Op "Auto (Duo)", op een
+  solo en met oudere firmware verandert er niets.
+- README: wat *Power House run extension enabled* van OpenQuatt doet als de
+  warmtevraag uit deze integratie komt.
+
 ## v0.10.7-beta.34 — 2026-12-11
 
 - **Melding over de aanvoersensor alleen nog bij een echte afwijking naar

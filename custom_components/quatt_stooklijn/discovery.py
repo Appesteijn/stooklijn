@@ -128,6 +128,10 @@ ROLE_EXT_HEAT_DEMAND_SOURCE = "ext_heat_demand_source"
 # aankomt — ``Power House – P_house`` toont bewust altijd de gemodelleerde
 # waarde, ook terwijl een externe vraag stuurt, en is dus géén indicator.
 ROLE_PH_DEMAND_SOURCE = "ph_demand_source"
+# Welke warmtepompen van een Duo mogen draaien (OpenQuatt v0.64.0 en nieuwer).
+# Alleen gelezen: op één unit kloppen de vriescurve en de kalibratie niet, want
+# die zijn gemeten met twee. Ontbreekt op een solo en op oudere firmware.
+ROLE_HP_OPERATION = "hp_operation"
 
 # Rol → Quatt sensor-keys, in volgorde van voorkeur. Deze keys komen uit
 # sensor_descriptions_cic.py / sensor_descriptions_heat.py / number.py van de
@@ -293,6 +297,7 @@ OPENQUATT_NAMES: dict[str, tuple[str, ...]] = {
     # Let op het en-streepje (–), niet een gewoon koppelteken: zo staat het in
     # de firmware-YAML, en de naam is hier de sleutel.
     ROLE_PH_DEMAND_SOURCE: ("Power House – demand source",),
+    ROLE_HP_OPERATION: ("Heat pumps in operation",),
 }
 
 

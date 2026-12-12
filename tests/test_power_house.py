@@ -141,7 +141,8 @@ class TestFirmwareMarge:
 class TestKalibratieSensor:
     """De sensorlaag: tellen, weigeren, en niets verzinnen over lege states."""
 
-    def _sensor(self, current: dict, targets: dict | None = None, data=True):
+    def _sensor(self, current: dict, targets: dict | None = None, data=True,
+                single: str | None = None):
         from custom_components.quatt_stooklijn.analysis.heat_loss import HeatLossResult
         from custom_components.quatt_stooklijn.analysis.stooklijn import StooklijnResult
         from custom_components.quatt_stooklijn.coordinator import QuattStooklijnData
@@ -177,6 +178,7 @@ class TestKalibratieSensor:
             }
         sensor._targets = lambda: targets
         sensor._current = lambda entity_id: current.get(entity_id)
+        sensor._single_operation = lambda: single
         return sensor
 
     # Marks stand vóór kalibratie; advies is 16,5 / -3,0 / 5550.
@@ -253,6 +255,48 @@ class TestKalibratieSensor:
             targets={"zero_power_temp": None, "cold_temp": None, "rated_power": None},
         )
         assert sensor.native_value == "OpenQuatt niet gevonden"
+
+    def test_geen_advies_op_een_warmtepomp(self):
+        """De capaciteit is met twee units gemeten en geldt niet voor één."""
+        sensor = self._sensor(self.HUIDIG_ONGEKALIBREERD, single="HP1 only")
+        assert sensor.native_value == "geen advies: één warmtepomp actief"
+        attrs = sensor.extra_state_attributes
+        assert attrs["enkelvoudig_bedrijf"] == "HP1 only"
+        assert "niet over" in attrs["toelichting"]
+
+    @pytest.mark.parametrize(
+        ("state", "verwacht"),
+        [
+            ("HP1 only", "HP1 only"),
+            ("HP2 only", "HP2 only"),
+            ("Auto (Duo)", None),
+            ("unavailable", None),
+            (None, None),
+        ],
+    )
+    def test_leest_de_stand_van_openquatt(self, state, verwacht):
+        """Solo, oudere firmware en een herstart tellen als normaal bedrijf."""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from custom_components.quatt_stooklijn.discovery import ROLE_HP_OPERATION
+        from custom_components.quatt_stooklijn.sensor import (
+            QuattPowerHouseCalibrationSensor,
+        )
+
+        sensor = QuattPowerHouseCalibrationSensor.__new__(
+            QuattPowerHouseCalibrationSensor
+        )
+        found = {} if state is None else {ROLE_HP_OPERATION: "select.oq_hp"}
+        sensor.hass = SimpleNamespace(states=SimpleNamespace(
+            get=lambda _entity_id: SimpleNamespace(state=state)
+        ))
+        with patch(
+            "custom_components.quatt_stooklijn.discovery."
+            "async_discover_openquatt_entities",
+            return_value=found,
+        ):
+            assert sensor._single_operation() == verwacht
 
     def test_attributen_dragen_de_doel_entiteiten_mee(self):
         """Zodat een automation niet op firmware-naamgeving hoeft te gokken."""

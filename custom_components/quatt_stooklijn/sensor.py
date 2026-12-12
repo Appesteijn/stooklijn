@@ -4952,6 +4952,17 @@ class QuattPowerHouseCalibrationSensor(
             "rated_power": found.get(ROLE_PH_RATED_POWER),
         }
 
+    def _single_operation(self) -> str | None:
+        """De stand als een Duo bewust op één warmtepomp draait, anders None."""
+        from .discovery import ROLE_HP_OPERATION, async_discover_openquatt_entities
+        from .power_house import SINGLE_OPERATION_MODES
+
+        entity_id = async_discover_openquatt_entities(self.hass).get(ROLE_HP_OPERATION)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is None or state.state not in SINGLE_OPERATION_MODES:
+            return None
+        return state.state
+
     def _current(self, entity_id: str | None) -> float | None:
         if not entity_id:
             return None
@@ -4972,6 +4983,11 @@ class QuattPowerHouseCalibrationSensor(
 
         if not any(targets.values()):
             return "OpenQuatt niet gevonden"
+
+        # De capaciteit is gemeten met twee units. Op één unit ligt het
+        # vollastpunt warmer, dus "gekalibreerd" noch "aanpassen" klopt dan.
+        if self._single_operation():
+            return "geen advies: één warmtepomp actief"
 
         # T0 telt alleen mee als de meting er iets over te zeggen heeft. Normaal
         # wordt hij overgenomen van de regelaar — boven de stookgrens is geen
@@ -5053,6 +5069,16 @@ class QuattPowerHouseCalibrationSensor(
                 f"geadviseerd omdat de meting boven de stookgrens geen data "
                 f"heeft (regressie zegt {cal.balance_point_measured:.1f}°C, "
                 f"maar dat is extrapolatie)."
+            )
+        single = self._single_operation()
+        attrs["enkelvoudig_bedrijf"] = single
+        if single:
+            attrs["toelichting"] = (
+                f"OpenQuatt staat op '{single}': er draait één warmtepomp. De "
+                f"capaciteit achter dit advies komt uit de hele meetperiode, "
+                f"doorgaans met twee warmtepompen, en is dan te hoog. Neem de "
+                f"waarden hierboven nu niet over. Het advies komt terug op "
+                f"'Auto (Duo)'."
             )
         return attrs
 

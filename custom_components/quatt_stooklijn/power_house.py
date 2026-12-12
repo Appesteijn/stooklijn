@@ -71,6 +71,10 @@ TEMP_GUARD_DELTA = 0.5
 SOURCE_CAPABILITY_CURVE = "capaciteitscurve"
 SOURCE_KNEE = "knie"
 
+# Standen van OpenQuatt's ``Heat pumps in operation`` waarin een Duo op één
+# warmtepomp draait. De derde stand is "Auto (Duo)".
+SINGLE_OPERATION_MODES = frozenset({"HP1 only", "HP2 only"})
+
 # Vanaf hoeveel verschil een aanpassing het melden waard is. Onder de stapgrootte
 # adviseren is zinloos — dat schrijft dezelfde waarde terug.
 ZERO_POWER_TEMP_THRESHOLD = 0.5   # °C

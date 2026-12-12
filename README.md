@@ -730,7 +730,7 @@ The firmware computes `x = clamp((T0 − T_outdoor) / (T0 − Tc), 0, 1)` and as
 
 The three belong together: change T0 and Tc and Pr shift with it. The sensor therefore computes Tc and Pr against the T0 that is set in OpenQuatt. Only when that T0 sits so far from the measured balance point that the feedforward asks too little or too much by more than one knob step on every heating day (`stookgrens_afwijking_w`) does it advise a new T0, with Tc and Pr recomputed for it. Change the three together.
 
-State: `model is gekalibreerd`, `N aanpassing(en) aanbevolen`, `OpenQuatt niet gevonden` or `onvoldoende data`. An adjustment counts from 0.5 °C (T0, Tc) or 250 W (Pr), the knob step. Attributes:
+State: `model is gekalibreerd`, `N aanpassing(en) aanbevolen`, `geen advies: één warmtepomp actief`, `OpenQuatt niet gevonden` or `onvoldoende data`. The third appears on a Duo while OpenQuatt's *Heat pumps in operation* is set to one unit: the capacity was measured with both, so the advised values do not apply. An adjustment counts from 0.5 °C (T0, Tc) or 250 W (Pr), the knob step. Attributes:
 
 | Attribute | Description |
 |-----------|-------------|
@@ -742,6 +742,7 @@ State: `model is gekalibreerd`, `N aanpassing(en) aanbevolen`, `OpenQuatt niet g
 | `stookgrens_afwijking_w` | What the set T0 costs: W too little (positive) or too much (negative) on every heating day |
 | `capaciteitsbron` | `capaciteitscurve` or `knie` |
 | `vollast_vermogen_w` | Unrounded heat demand at Tc, for checking |
+| `enkelvoudig_bedrijf` | `HP1 only` or `HP2 only` while a Duo runs on one heat pump, otherwise empty |
 
 On the dashboard the *OpenQuatt* block on the Advies view shows the table *Power House-kalibratie* with *Nu* and *Advies* per setting. **The sensor writes nothing**: these numbers go straight into the controller's house model, and that is a deliberate step, not a ticking timer. Set them in OpenQuatt yourself, or use the `*_entity` attributes in an automation.
 
@@ -803,6 +804,16 @@ Two things are deliberately **not** subtracted from the published value:
   Compensating here as well would count it twice.
 - **Solar gain.** Sunshine warms the room, which the firmware already sees through that
   same comfort term.
+
+**Run extension.** Since v0.59.0 OpenQuatt keeps a running heat pump going at minimum
+power when demand is low, until the room reaches a stop limit, and then waits for the room
+to cool before restarting. This also applies on top of an external demand: at low demand
+OpenQuatt can deliver more than the published value, and it decides when to stop. The
+switch *Power House run extension enabled* (on by default) turns this off, so that the
+demand alone decides when the heat pump starts and stops. OpenQuatt intends that setting
+for users who already control starts and stops themselves, for example with a forward-looking
+demand. `warmtevraag` does not look ahead, so leave the switch on unless you have a reason
+not to: turning it off can mean more starts in mild weather.
 
 Clearing the `input_text` returns the installation to its own model — that is the stop
 button. While the link is active the integration's max supply temperature
