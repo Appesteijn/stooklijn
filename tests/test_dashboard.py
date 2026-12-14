@@ -297,6 +297,78 @@ class TestMeegeleverdBestand:
         ]
         assert not fout, "legend_value: false ontbreekt bij " + "; ".join(fout)
 
+    def test_temperatuur_as_toont_geen_waarde_in_de_kop(self):
+        """Zelfde fout in de kop van de kaart (Tweakers 14-12-2026): N/A voor
+        elke lijn (null-afsluiter) en '2.282 W/°C' voor een dagpunt in W."""
+        fout = [
+            f"{titel}: {serie.get('name')}"
+            for titel, serie in self._apex_series()
+            if self._temperatuur_als_tijd(serie)
+            and (serie.get("show") or {}).get("in_header") is not False
+        ]
+        assert not fout, "in_header: false ontbreekt bij " + "; ".join(fout)
+
+    @staticmethod
+    def _markdown(titel: str, attrs: dict) -> str:
+        """Een markdownkaart renderen met vaste attributen."""
+        import jinja2
+
+        from custom_components.quatt_stooklijn.dashboard import _load_shipped
+
+        inhoud = next(
+            k["content"]
+            for v in _load_shipped()["views"]
+            for s in v.get("sections", [])
+            for k in s.get("cards", [])
+            if k.get("type") == "markdown" and str(k.get("title", "")).startswith(titel)
+        )
+        env = jinja2.Environment()
+        env.filters["float"] = lambda v, d=0.0: d if v is None else float(v)
+        env.globals.update(
+            state_attr=lambda _e, a: attrs.get(a), states=lambda _e: attrs.get("state", "0"))
+        return " ".join(env.from_string(inhoud).render().split())
+
+    @pytest.mark.parametrize(("c", "g", "te_hoog"), [
+        (39884.0, 3.9, True), (13280.0, -1.96, False), (None, None, False)])
+    def test_huismodelkaart_wijst_bij_te_hoge_massa_naar_de_kamersensor(self, c, g, te_hoog):
+        tekst = self._markdown("Lerend huismodel", {
+            "model_source": "batch_fallback", "model_converged": False,
+            "model_n_updates": 593, "model_n_updates_min": 593,
+            "model_U_wk": 264.8, "model_C_whk": c, "model_g_solar": g})
+        assert ("thermische massa is te hoog" in tekst) is te_hoog
+        assert ("Wacht op meer koude uren" in tekst) is not te_hoog
+
+    def test_kaart_zonder_waarden_in_de_kop_houdt_zijn_legenda(self):
+        """apexcharts-card 3 (13-12-2026) heeft standaard geen legenda: de kop
+        noemt de reeksen. Met in_header: false zijn de namen daar dan weg."""
+        from custom_components.quatt_stooklijn.dashboard import _load_shipped
+
+        kaarten = [
+            k for v in _load_shipped()["views"] for s in v.get("sections", [])
+            for k in s.get("cards", []) if k.get("type") == "custom:apexcharts-card"
+            and any((r.get("show") or {}).get("in_header") is False for r in k["series"])
+        ]
+        assert len(kaarten) == 3
+        assert all(k.get("layout") == "classic" for k in kaarten)
+
+    def test_huismodelkaart_gebruikt_de_grens_van_het_model(self):
+        from custom_components.quatt_stooklijn.analysis.thermal_model import C_MAX
+
+        basis = {"model_source": "batch_fallback", "model_converged": False,
+                 "model_n_updates": 593, "model_U_wk": 265, "model_g_solar": 4}
+        for c, verwacht in ((C_MAX, False), (C_MAX + 1, True)):
+            tekst = self._markdown("Lerend huismodel", {**basis, "model_C_whk": c})
+            assert ("thermische massa is te hoog" in tekst) is verwacht
+
+    def test_prijskaart_zegt_waarom_komend_etmaal_leeg_is(self):
+        tekst = self._markdown("Prijsverschuiving", {
+            "reden_geen_uitkomst": "huismodel nog niet gekalibreerd"})
+        assert "etmaal\" hieronder leeg" in tekst and "Lerend huismodel" in tekst
+        tekst = self._markdown("Prijsverschuiving", {
+            "reden_geen_uitkomst": "geen prijzen voor het venster"})
+        assert "hieronder leeg" in tekst and "Lerend huismodel" not in tekst
+        assert "hieronder leeg" not in self._markdown("Prijsverschuiving", {})
+
     def test_temperatuur_as_bewaking_vindt_de_kaarten(self):
         """Controle op de twee tests hierboven: zonder treffers bewaken ze niets."""
         titels = {t for t, s in self._apex_series() if self._temperatuur_als_tijd(s)}

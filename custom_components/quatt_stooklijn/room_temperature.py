@@ -133,6 +133,14 @@ def reference_entities(config: dict, primary: str | None = None) -> list[str]:
     return out
 
 
+#: Alle attributen van de spiegelsensor; ``None`` als er niets te melden is.
+ATTRIBUTE_KEYS = (
+    "zonpieken", "thermostaat", "begrensd", "afgekapt_k", "referentie_k",
+    "referenties", "thermostaat_zon_uren", "afgekapt_14d",
+    "logboek_gecorrigeerd", "zon_bron", "bepaald_op",
+)
+
+
 class RoomTemperature:
     """De kamertemperatuur van één installatie; zie de moduletekst."""
 
@@ -196,9 +204,13 @@ class RoomTemperature:
         return compose(raw, values, self.offsets, excluded)
 
     def attributes(self) -> dict:
-        """Voor de spiegelsensor kamertemperatuur."""
+        """Voor de spiegelsensor kamertemperatuur.
+
+        Altijd dezelfde sleutels, ook zonder extra kamersensoren: het dashboard
+        leest ze, en Spook meldt attributen die niet bestaan (Tweakers 14-12-2026).
+        """
         primary = self.primary_entity
-        out: dict = {}
+        out: dict = dict.fromkeys(ATTRIBUTE_KEYS)
         st = self.peak_state or {}
         if st.get("aan") and st.get("cluster"):
             c = st["cluster"]

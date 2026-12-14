@@ -72,7 +72,23 @@ class TestZonderExtraSensoren:
         v = 19.617187500000004
         hass, room, _ = _room({TH: v})
         assert rt.room_value(hass, "e1", TH) == v
-        assert room.value() == v and room.attributes() == {}
+        assert room.value() == v
+
+    def test_attributen_bestaan_altijd(self):
+        """Spook meldde negen ontbrekende attributen (Tweakers 14-12-2026)."""
+        _, zonder, _ = _room({TH: 19.6})
+        _, met, _ = _room({TH: 19.6, MID: 20.0}, refs=[MID])
+        assert set(zonder.attributes()) == set(met.attributes()) == set(rt.ATTRIBUTE_KEYS)
+        assert all(v is None for v in zonder.attributes().values())
+
+    def test_dashboard_leest_alleen_bestaande_attributen(self):
+        import re
+        from pathlib import Path
+
+        yaml = (Path(rt.__file__).parent / "dashboard.yaml").read_text(encoding="utf-8")
+        kaart = yaml.split("title: Kamersensoren", 1)[1].split("grid_options", 1)[0]
+        gelezen = set(re.findall(r"state_attr\(s, '(\w+)'\)", kaart))
+        assert len(gelezen) >= 9 and gelezen <= set(rt.ATTRIBUTE_KEYS)
 
     def test_zonder_roomtemperature_de_entity_zelf(self):
         hass = _hass({TH: 20.1})

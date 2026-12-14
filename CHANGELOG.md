@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.36 — 2026-12-14
+
+- **Geen misleidende N/A meer boven "Huis thermisch profiel", "COP vs
+  Buitentemperatuur" en "Optimale stooklijn"** (Tweakers 14-12-2026).
+  apexcharts-card 3 (13-12-2026) toont standaard de laatste waarde van elke
+  reeks in de kop: N/A bij de lijnen, en een dagpunt in W met de eenheid W/°C.
+  Deze drie grafieken houden ook hun legenda (`layout: classic`).
+- **Kaart "Lerend huismodel": bij een te hoge thermische massa een gerichte
+  aanwijzing.** De kaart vroeg altijd om meer koude uren af te wachten. Boven de
+  grens van 30.000 Wh/K noemt hij nu een trage of afgevlakte kamertemperatuur
+  als mogelijke oorzaak.
+- **"Prijsverschuiving" zegt nu waarom de grafieken "Komend etmaal" leeg zijn.**
+- **Spook meldt geen ontbrekende attributen meer** op de sensor
+  kamertemperatuur. Zonder extra kamersensoren staan ze er nu leeg in.
+
 ## v0.10.7-beta.35 — 2026-12-12
 
 - **Nieuwe schaduwsensor `warmtevraag_met_zon`.** De warmtevraag rekent met één

@@ -228,6 +228,8 @@ views:
         column_span: 2
         cards:
           - type: custom:apexcharts-card
+            # apexcharts-card 3 toont de reeksnamen anders alleen in de kop, en die is hier leeg.
+            layout: classic
             header:
               title: Huis thermisch profiel
               show: true
@@ -272,6 +274,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#66BB6A"
                 type: line
                 stroke_width: 0
@@ -292,6 +295,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#4CAF50"
                 type: line
                 stroke_width: 2
@@ -321,6 +325,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#FFC107"
                 type: line
                 stroke_width: 2
@@ -350,6 +355,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#1E88E5"
                 type: line
                 stroke_width: 2
@@ -380,6 +386,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#FFB74D"
                 type: line
                 stroke_width: 0
@@ -399,6 +406,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#FF9800"
                 type: line
                 stroke_width: 2
@@ -432,6 +440,8 @@ views:
         column_span: 2
         cards:
           - type: custom:apexcharts-card
+            # apexcharts-card 3 toont de reeksnamen anders alleen in de kop, en die is hier leeg.
+            layout: classic
             header:
               title: COP vs Buitentemperatuur
               show: true
@@ -470,6 +480,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#42A5F5"
                 type: line
                 stroke_width: 0
@@ -488,6 +499,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#1565C0"
                 type: line
                 stroke_width: 2
@@ -525,6 +537,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#FB8C00"
                 type: line
                 stroke_width: 0
@@ -938,6 +951,8 @@ views:
               columns: 12
               rows: auto
           - type: custom:apexcharts-card
+            # apexcharts-card 3 toont de reeksnamen anders alleen in de kop, en die is hier leeg.
+            layout: classic
             header:
               title: Optimale stooklijn
               show: true
@@ -976,6 +991,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#4CAF50"
                 type: line
                 stroke_width: 0
@@ -997,6 +1013,7 @@ views:
                 extend_to: false
                 show:
                   legend_value: false
+                  in_header: false
                 color: "#4CAF50"
                 type: line
                 stroke_width: 2
@@ -1301,8 +1318,24 @@ views:
               | Zonnewinst | {{ g }} W/(W/m²) | 0–20 |
 
 
+              {% if C | float(0) > 30000 %}
+
+              **De thermische massa is te hoog:** het model ziet de kamer nauwelijks
+              op warmte reageren. Dat kan komen doordat de kamertemperatuur traag of
+              afgevlakt binnenkomt: een gemiddelde van meerdere sensoren, een filter, of
+              een sensor in een andere ruimte dan waar de warmte komt. Controleer
+              welke sensor er staat bij *Opties → Metingen → Kamertemperatuur*. Is die
+              in orde, dan kan je huis echt zwaar zijn.
+
+
+              Zolang het model buiten bereik is, rekent het advies zonder huismodel.
+
+              {% else %}
+
               Wacht op meer koude uren waarbij de warmtepomp actief is —
               dan leert het model betrouwbare waarden.
+
+              {% endif %}
 
               {% endif %}
 
@@ -2194,7 +2227,9 @@ views:
 
               {% if reden %}
 
-              > Nu geen uitkomst: {{ reden }}.
+              > Nu geen uitkomst: {{ reden }}. Daarom zijn de grafieken "Komend
+              > etmaal" hieronder leeg.{% if 'huismodel' in reden %} Wat er nog ontbreekt,
+              > staat op de kaart *Lerend huismodel*.{% endif %}
 
               {% endif %}
 
