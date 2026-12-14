@@ -3,6 +3,10 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.37 — nog niet uitgebracht
+
+- Losse `>`-tekens weg uit de uitleg bij lege grafieken "Komend etmaal".
+
 ## v0.10.7-beta.36 — 2026-12-14
 
 - **Geen misleidende N/A meer boven "Huis thermisch profiel", "COP vs

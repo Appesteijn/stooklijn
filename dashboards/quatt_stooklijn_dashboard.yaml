@@ -2228,8 +2228,8 @@ views:
               {% if reden %}
 
               > Nu geen uitkomst: {{ reden }}. Daarom zijn de grafieken "Komend
-              > etmaal" hieronder leeg.{% if 'huismodel' in reden %} Wat er nog ontbreekt,
-              > staat op de kaart *Lerend huismodel*.{% endif %}
+              etmaal" hieronder leeg.{% if 'huismodel' in reden %} Wat er nog ontbreekt,
+              staat op de kaart *Lerend huismodel*.{% endif %}
 
               {% endif %}
 

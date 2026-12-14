@@ -363,7 +363,10 @@ class TestMeegeleverdBestand:
     def test_prijskaart_zegt_waarom_komend_etmaal_leeg_is(self):
         tekst = self._markdown("Prijsverschuiving", {
             "reden_geen_uitkomst": "huismodel nog niet gekalibreerd"})
-        assert "etmaal\" hieronder leeg" in tekst and "Lerend huismodel" in tekst
+        # De YAML vouwt de regels samen: een "> " op een vervolgregel komt dan
+        # midden in de zin te staan (beta.36).
+        assert "grafieken \"Komend etmaal\" hieronder leeg. Wat er nog ontbreekt, staat op" in tekst
+        assert "Lerend huismodel" in tekst
         tekst = self._markdown("Prijsverschuiving", {
             "reden_geen_uitkomst": "geen prijzen voor het venster"})
         assert "hieronder leeg" in tekst and "Lerend huismodel" not in tekst
