@@ -6,6 +6,11 @@ commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 ## v0.10.7-beta.37 — nog niet uitgebracht
 
 - Losse `>`-tekens weg uit de uitleg bij lege grafieken "Komend etmaal".
+- **"COP nu" zonder gele foutmelding** (Tweakers 16-12-2026). Zonder gemeten
+  COP rond de huidige buitentemperatuur is de sensor bewust leeg; de meter
+  toonde dan "Entiteit is niet-numeriek". Nu staat er een korte uitleg
+  (te weinig stookdagen rond deze temperatuur, of nog niet beschikbaar na een
+  herstart) en verschijnt de meter zodra er een waarde is.
 
 ## v0.10.7-beta.36 — 2026-12-14
 

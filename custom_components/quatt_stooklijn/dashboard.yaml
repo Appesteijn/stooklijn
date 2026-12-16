@@ -12,6 +12,10 @@ views:
       # ── Linkerkolom: COP & status ──
       - type: grid
         cards:
+          # Zonder gemeten COP rond de buitentemperatuur van nu is de sensor
+          # leeg (cop_from_table trekt niet door). Een gauge toont dan een
+          # gele foutmelding "Entiteit is niet-numeriek" (Tweakers 16-12):
+          # dan een uitleg in plaats van de meter.
           - type: gauge
             entity: sensor.quatt_warmteanalyse_geschatte_actuele_cop
             name: COP nu
@@ -25,6 +29,36 @@ views:
             grid_options:
               columns: full
               rows: 3
+            visibility:
+              - condition: state
+                entity: sensor.quatt_warmteanalyse_geschatte_actuele_cop
+                state_not:
+                  - unavailable
+                  - unknown
+          - type: markdown
+            content: >
+              {% set s = 'sensor.quatt_warmteanalyse_geschatte_actuele_cop' %}
+              {% set t = state_attr(s, 'outdoor_temp') %}
+              **COP nu: nog geen schatting.**
+              {% if states(s) == 'unavailable' %}
+              De sensor is nog niet beschikbaar, bijvoorbeeld net na een herstart.
+              {% elif t is number %}
+              Bij {{ t | round(1) }} °C buiten is er nog te weinig gemeten:
+              de COP-tabel (tabblad Warmteverlies) heeft rond deze temperatuur
+              minstens drie stookdagen nodig. De schatting verschijnt vanzelf
+              zodra die er zijn.
+              {% else %}
+              Er is nu geen buitentemperatuur.
+              {% endif %}
+            grid_options:
+              columns: full
+              rows: auto
+            visibility:
+              - condition: state
+                entity: sensor.quatt_warmteanalyse_geschatte_actuele_cop
+                state:
+                  - unavailable
+                  - unknown
           - type: tile
             entity: sensor.quatt_warmteanalyse_average_cop
             name: Gemiddelde COP
