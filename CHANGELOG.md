@@ -3,7 +3,18 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## v0.10.7-beta.37 — nog niet uitgebracht
+## v0.10.7-beta.38 — 2026-12-19
+
+- **Schaduwsensor `warmtevraag_met_zon` meet nu ook de wind** (idee van
+  Tweakers, 19-12-2026). Wind vergroot het warmteverlies; hoeveel leert de
+  sensor per huis uit de windverwachting van Open-Meteo. Nieuwe attributen
+  `vraag_met_zon_en_wind_w` en `score_wind`, en een extra tabel op de kaart.
+  Nagerekend op het testhuis met het weer achteraf: gemiddelde fout 398 → 379 W
+  per dag, op de winderige helft van de dagen 423 → 387 W. Begint leeg en heeft
+  28 stookdagen nodig. Stuurt niets; de stand van de sensor en de score van de zon
+  veranderen niet.
+
+## v0.10.7-beta.37 — 2026-12-16
 
 - Losse `>`-tekens weg uit de uitleg bij lege grafieken "Komend etmaal".
 - **"COP nu" zonder gele foutmelding** (Tweakers 16-12-2026). Zonder gemeten

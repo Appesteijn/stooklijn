@@ -1694,6 +1694,25 @@ views:
 
               {% else %}*Nog geen score: eerst twee weken stookdagen om van te
               leren.*{% endif %}
+
+
+              {% set wind = state_attr(s, 'score_wind') %}**Met wind erbij.** {%
+              if has_value(s) and state_attr(s, 'vraag_met_zon_en_wind_w') is
+              not none %}Met de windverwachting van vandaag ({{ state_attr(s,
+              'wind_verwacht_ms') }} m/s, gemiddeld {{ state_attr(s,
+              'wind_gemiddeld_ms') }}) zou de vraag nu **{{ state_attr(s,
+              'vraag_met_zon_en_wind_w') }} W** zijn.{% elif state_attr(s,
+              'reden_wind') %}*Nog geen waarde: {{ state_attr(s, 'reden_wind')
+              }}.*{% endif %}
+
+
+              {% if wind and wind.dagen > 0 %}Over {{ wind.dagen }} dagen met
+              een windverwachting:
+
+
+              {% set nw = namespace(tbl='| Vraag | Alle dagen | Rustig | Winderig |\n|:--|--:|--:|--:|\n') %}{% for key, naam in [('met_zon', 'Alleen zon'), ('met_zon_en_wind', '**Zon en wind**'), ('wind_achteraf', 'Zon en wind achteraf')] %}{% set nw.tbl = nw.tbl ~ '| ' ~ naam ~ ' | ' ~ wind.alle[key].fout_w | default('—') ~ ' W | ' ~ wind.rustig[key].fout_w | default('—') ~ ' W | ' ~ wind.winderig[key].fout_w | default('—') ~ ' W |\n' %}{% endfor %}
+
+              {{ nw.tbl }}{% endif %}
             grid_options:
               columns: full
               rows: auto

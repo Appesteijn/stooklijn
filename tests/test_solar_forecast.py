@@ -230,6 +230,17 @@ class TestOphalen:
         assert len(sensor._solar_times) == 48
         assert sensor._solar_fetched_at == NOW_UTC
 
+    def test_wind_in_meter_per_seconde(self, monkeypatch):
+        payload = _payload()
+        payload["hourly"]["wind_speed_10m"] = [5.0] * 48
+        sensor, session = _fetch(monkeypatch, payload)
+        assert "wind_speed_10m" in session.url and "wind_speed_unit=ms" in session.url
+        assert sensor._wind_speed == [5.0] * 48
+
+    def test_zonder_wind_telt_de_zon_gewoon(self, monkeypatch):
+        sensor, _ = _fetch(monkeypatch, _payload())
+        assert len(sensor._solar_radiation) == 48 and sensor._wind_speed == []
+
     def test_half_antwoord_wordt_geweigerd(self, monkeypatch):
         """Waarden zonder bijpassende stempels: dan staat het uur niet vast."""
         payload = {"hourly": {"time": _times(count=10),

@@ -28,12 +28,25 @@ Drie ijkpunten, want het verschil met de vaste vraag bewijst nog niets:
 De geleverde warmte bevat ook wat de kamerterm van de regelaar deed. Dat maakt
 de meting niet schoon: ze zegt hoeveel dichter de vraag bij de levering had
 gelegen, niet hoeveel comfort dat oplevert.
+
+**Wind** (sinds v0.10.7-beta.38) loopt ernaast als eigen vraag, met een eigen
+scoreblok (``wind_score``) over alleen de dagen waarvan ook de wind bekend is:
+
+    vraag = ... + c · (wind − gemiddelde wind) · (20 °C − T_buiten)
+
+Wind jaagt buitenlucht door kieren: het verlies groeit met wind én met het
+temperatuurverschil. U bevat de gemiddelde wind al, daarom telt alleen de
+afwijking daarvan. Geen gevoelstemperatuur: die formule is voor huid gemaakt en
+geldt alleen onder 10 °C, en ``c`` is per huis te leren. Nagerekend op het
+testhuis (216 dagen, 2025–2026, weer achteraf van De Bilt): fout 398 → 379 W
+per dag, op de winderige helft 423 → 387 W. Met minder dan 25 leerdagen hielp wind
+niet (473 → 485 W), vandaar ``MIN_LEARN_DAYS_WIND``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 import math
 
@@ -48,6 +61,12 @@ KEEP_DAYS = 400
 LEARN_DAYS = 60
 #: Minder stookdagen: nog geen uitspraak.
 MIN_LEARN_DAYS = 14
+#: Met wind erbij zijn er meer dagen nodig: twee effecten die samen optreden
+#: (donker weer is vaak winderig). Zie de kop van dit bestand.
+MIN_LEARN_DAYS_WIND = 28
+#: Binnentemperatuur voor het windverlies (°C). Een graad ernaast scheelt weinig:
+#: de geleerde ``c`` vangt het op.
+WIND_INDOOR_REF_C = 20.0
 #: Een dag telt pas met zoveel uurwaarden. Op een zomertijddag zijn er 23, en de
 #: laatste stempel (24:00) valt buiten de ophaling.
 MIN_HOURS = 22
@@ -64,10 +83,10 @@ def _num(value) -> float | None:
     return out if math.isfinite(out) else None
 
 
-def day_sums(
+def _per_day(
     hours: Iterable[tuple[datetime, float | None]]
-) -> dict[date, float]:
-    """Zon per lokale dag (kWh/m²) uit (begin van het uur in lokale tijd, W/m²)."""
+) -> dict[date, tuple[float, int]]:
+    """(som, aantal uren) per lokale dag, alleen dagen met genoeg uren."""
     total: dict[date, float] = {}
     count: dict[date, int] = {}
     for start, value in hours:
@@ -75,9 +94,23 @@ def day_sums(
         if v is None:
             continue
         day = start.date()
-        total[day] = total.get(day, 0.0) + max(0.0, v) / 1000.0
+        total[day] = total.get(day, 0.0) + max(0.0, v)
         count[day] = count.get(day, 0) + 1
-    return {d: s for d, s in total.items() if count[d] >= MIN_HOURS}
+    return {d: (s, count[d]) for d, s in total.items() if count[d] >= MIN_HOURS}
+
+
+def day_sums(
+    hours: Iterable[tuple[datetime, float | None]]
+) -> dict[date, float]:
+    """Zon per lokale dag (kWh/m²) uit (begin van het uur in lokale tijd, W/m²)."""
+    return {d: s / 1000.0 for d, (s, _n) in _per_day(hours).items()}
+
+
+def day_means(
+    hours: Iterable[tuple[datetime, float | None]]
+) -> dict[date, float]:
+    """Gemiddelde wind per lokale dag (m/s) uit (tijdstip in lokale tijd, m/s)."""
+    return {d: s / n for d, (s, n) in _per_day(hours).items()}
 
 
 @dataclass
@@ -90,6 +123,8 @@ class Day:
     temp: float | None = None           # gemiddelde buitentemperatuur
     zero_point: float | None = None     # het gepubliceerde nulpunt
     seeded: bool = False                # zon teruggevuld uit het uurlogboek
+    wind_ahead: float | None = None     # m/s, verwacht vóór het begin van de dag
+    wind_latest: float | None = None    # m/s, laatste verwachting
 
     @property
     def measured(self) -> bool:
@@ -131,6 +166,76 @@ def fit(samples: list[tuple[float, float, float]], u: float, with_sun: bool = Tr
     return Fit((mean_y + k * mean_s) / u, k, max(sun), n)
 
 
+def _wind_drive(wind: float, mean_wind: float, temp: float) -> float:
+    """Afwijkende wind maal temperatuurverschil (m/s · K)."""
+    return (wind - mean_wind) * max(0.0, WIND_INDOOR_REF_C - temp)
+
+
+@dataclass(frozen=True)
+class WindFit:
+    """Zon en wind samen geleerd, met U vast."""
+
+    zero_point: float           # °C bij een dag zonder zon en met gemiddelde wind
+    watt_per_kwh: float         # W minder vraag per kWh/m² zon
+    watt_per_k_ms: float        # W/K meer verlies per m/s wind
+    mean_wind: float            # m/s over de leerdagen
+    max_sun: float
+    min_wind: float
+    max_wind: float
+    days: int
+
+    def demand(self, u: float, temp: float, sun: float, wind: float) -> float:
+        # Niet doortrekken buiten wat geleerd is, net als bij de zon.
+        wind = min(max(wind, self.min_wind), self.max_wind)
+        return max(0.0, (
+            u * (self.zero_point - temp)
+            - self.watt_per_kwh * min(sun, self.max_sun)
+            + self.watt_per_k_ms * _wind_drive(wind, self.mean_wind, temp)
+        ))
+
+
+def fit_wind(
+    samples: list[tuple[float, float, float, float]], u: float
+) -> WindFit | None:
+    """Leer uit (zon, wind, warmte, buitentemperatuur) van stookdagen."""
+    n = len(samples)
+    if n < MIN_LEARN_DAYS_WIND or u <= 0:
+        return None
+    sun = [s for s, _w, _h, _t in samples]
+    winds = [w for _s, w, _h, _t in samples]
+    mean_wind = sum(winds) / n
+    drive = [_wind_drive(w, mean_wind, t) for _s, w, _h, t in samples]
+    total = [h + u * t for _s, _w, h, t in samples]
+    ms, md, my = sum(sun) / n, sum(drive) / n, sum(total) / n
+
+    def cov(a: list[float], ma: float, b: list[float], mb: float) -> float:
+        return sum((x - ma) * (y - mb) for x, y in zip(a, b))
+
+    ss, dd = cov(sun, ms, sun, ms), cov(drive, md, drive, md)
+    sd = cov(sun, ms, drive, md)
+    sy, dy = cov(sun, ms, total, my), cov(drive, md, total, my)
+    # Elk effect alleen: het antwoord als het andere de verkeerde kant op wijst.
+    k = max(0.0, -sy / ss) if ss > 1e-6 else 0.0
+    c = max(0.0, dy / dd) if dd > 1e-6 else 0.0
+    det = ss * dd - sd * sd
+    if det > 1e-6 * ss * dd:
+        k2, c2 = (dy * sd - sy * dd) / det, (dy * ss - sy * sd) / det
+        if k2 >= 0 and c2 >= 0:
+            k, c = k2, c2
+        elif c2 < 0:
+            # Wind die warmte oplevert bestaat niet: dan alleen zon.
+            c = 0.0
+        else:
+            k = 0.0
+    elif ss > 1e-6:
+        # Zon en wind niet te scheiden: niets aan de wind toeschrijven.
+        c = 0.0
+    return WindFit(
+        (my + k * ms - c * md) / u, k, c, mean_wind,
+        max(sun), min(winds), max(winds), n,
+    )
+
+
 def _stats(errors: list[float]) -> dict:
     n = len(errors)
     if not n:
@@ -143,6 +248,9 @@ def _stats(errors: list[float]) -> dict:
 
 
 VARIANTS = ("vast", "zonder_zon", "met_zon", "zon_achteraf")
+#: Varianten van het windblok. ``met_zon`` leert daar van dezelfde dagen als de
+#: windvariant, anders meet het verschil ook het aantal leerdagen.
+WIND_VARIANTS = ("met_zon", "met_zon_en_wind", "wind_achteraf")
 
 
 class SolarDemandLog:
@@ -157,12 +265,17 @@ class SolarDemandLog:
     # -- vastleggen --------------------------------------------------------
 
     def record_forecast(
-        self, today: date, sums: Mapping[date, float], zero_point: float | None
+        self,
+        today: date,
+        sums: Mapping[date, float],
+        zero_point: float | None,
+        winds: Mapping[date, float] | None = None,
     ) -> bool:
         """Leg een ophaling vast. Geeft True als er iets veranderde.
 
         ``sun_ahead`` verandert alleen zolang de dag nog moet beginnen; wat er
-        om middernacht staat is de voorspelling waarop gescoord wordt.
+        om middernacht staat is de voorspelling waarop gescoord wordt. Voor de
+        wind geldt hetzelfde; ontbreekt die, dan blijft staan wat er stond.
         """
         changed = False
         for day, value in sums.items():
@@ -170,14 +283,19 @@ class SolarDemandLog:
             if day < today:
                 continue
             slot = self.days.setdefault(day, Day())
-            before = (slot.sun_ahead, slot.sun_latest, slot.zero_point)
+            before = replace(slot)
             slot.sun_latest = value
             if day > today:
                 slot.sun_ahead = value
                 slot.seeded = False
             if zero_point is not None and (day > today or slot.zero_point is None):
                 slot.zero_point = round(float(zero_point), 2)
-            changed |= before != (slot.sun_ahead, slot.sun_latest, slot.zero_point)
+            wind = _num((winds or {}).get(day))
+            if wind is not None:
+                slot.wind_latest = round(wind, 2)
+                if day > today:
+                    slot.wind_ahead = slot.wind_latest
+            changed |= before != slot
         return changed
 
     def record_measured(self, today: date, rows: Iterable[Mapping]) -> bool:
@@ -260,6 +378,43 @@ class SolarDemandLog:
             samples.append((sun, slot.heat_w, slot.temp))
         return fit(samples, u, with_sun=kind != "zonder_zon")
 
+    def _wind_samples(
+        self, day: date, kind: str
+    ) -> list[tuple[float, float, float, float]]:
+        first = day - timedelta(days=LEARN_DAYS)
+        return [
+            (
+                s.sun_ahead,
+                s.wind_latest if kind == "wind_achteraf" else s.wind_ahead,
+                s.heat_w,
+                s.temp,
+            )
+            for d, s in sorted(self.days.items())
+            if first <= d < day
+            and s.measured
+            and s.heat_w >= MIN_HEATING_WATTS
+            and None not in (s.sun_ahead, s.wind_ahead, s.wind_latest)
+        ]
+
+    def wind_fit_before(
+        self, day: date, u: float, kind: str = "met_zon_en_wind"
+    ) -> WindFit | None:
+        """Als ``fit_before``, met de wind erbij."""
+        return fit_wind(self._wind_samples(day, kind), u)
+
+    def wind_days(self, day: date) -> int:
+        """Stookdagen met een windverwachting waarvan ``day`` kan leren."""
+        return len(self._wind_samples(day, "met_zon_en_wind"))
+
+    def wind_for(self, day: date) -> tuple[float, bool] | None:
+        """(wind in m/s, van tevoren verwacht) voor de vraag van ``day``."""
+        slot = self.days.get(day)
+        if slot is None:
+            return None
+        if slot.wind_ahead is not None:
+            return slot.wind_ahead, True
+        return (slot.wind_latest, False) if slot.wind_latest is not None else None
+
     def sun_for(self, day: date) -> tuple[float, bool] | None:
         """(zon, van tevoren verwacht) voor de vraag van ``day``."""
         slot = self.days.get(day)
@@ -321,6 +476,66 @@ class SolarDemandLog:
             ],
         }
 
+    def wind_score(self, u: float) -> dict:
+        """Voegt wind iets toe aan de zon? Alle varianten over dezelfde dagen.
+
+        Staat los van ``score``: de wind wordt later gemeten dan de zon, en mag
+        de dagen van die meting niet verminderen.
+        """
+        rows = []
+        for day in sorted(self.days):
+            slot = self.days[day]
+            if not slot.measured or slot.heat_w < 0:
+                continue
+            if None in (slot.sun_ahead, slot.wind_ahead, slot.wind_latest):
+                continue
+            ahead = self.wind_fit_before(day, u)
+            after = self.wind_fit_before(day, u, "wind_achteraf")
+            sun_only = fit(
+                [(s, h, t) for s, _w, h, t in self._wind_samples(day, "met_zon_en_wind")], u
+            )
+            if ahead is None or after is None or sun_only is None:
+                continue
+            demand = {
+                "met_zon": sun_only.demand(u, slot.temp, slot.sun_ahead),
+                "met_zon_en_wind": ahead.demand(
+                    u, slot.temp, slot.sun_ahead, slot.wind_ahead),
+                "wind_achteraf": after.demand(
+                    u, slot.temp, slot.sun_ahead, slot.wind_latest),
+            }
+            if slot.heat_w < MIN_HEATING_WATTS and max(demand.values()) < MIN_HEATING_WATTS:
+                continue
+            rows.append((day, slot, demand))
+
+        def block(selection: list) -> dict:
+            return {
+                name: _stats([dem[name] - s.heat_w for _d, s, dem in selection])
+                for name in WIND_VARIANTS
+            }
+
+        winds = sorted(s.wind_latest for _d, s, _dem in rows)
+        median = winds[len(winds) // 2] if winds else None
+        months: dict[str, list] = {}
+        for row in rows:
+            months.setdefault(row[0].strftime("%Y-%m"), []).append(row)
+        return {
+            "dagen": len(rows),
+            "alle": block(rows),
+            "rustig": block([r for r in rows if r[1].wind_latest < median]),
+            "winderig": block([r for r in rows if r[1].wind_latest >= median]),
+            "per_maand": {m: block(sel) for m, sel in months.items()},
+            "laatste_dagen": [
+                {
+                    "datum": d.isoformat(),
+                    "wind_verwacht": s.wind_ahead,
+                    "wind_laatst": s.wind_latest,
+                    "geleverd_w": round(s.heat_w),
+                    **{f"{name}_w": round(dem[name]) for name in WIND_VARIANTS},
+                }
+                for d, s, dem in rows[-30:]
+            ],
+        }
+
     # -- opslag ------------------------------------------------------------
 
     def to_dict(self) -> dict:
@@ -330,7 +545,14 @@ class SolarDemandLog:
                     s.sun_ahead, s.sun_latest, s.heat_w, s.temp, s.zero_point, s.seeded,
                 ]
                 for d, s in sorted(self.days.items())
-            }
+            },
+            # Apart en niet als extra kolommen: een oudere versie verwacht er zes
+            # en zou na een downgrade alle dagen weggooien.
+            "wind": {
+                d.isoformat(): [s.wind_ahead, s.wind_latest]
+                for d, s in sorted(self.days.items())
+                if s.wind_latest is not None
+            },
         }
 
     @classmethod
@@ -346,4 +568,13 @@ class SolarDemandLog:
             out.days[day] = Day(
                 _num(ahead), _num(latest), _num(heat), _num(temp), _num(zero), bool(seeded)
             )
+        winds = data.get("wind") if isinstance(data, Mapping) else None
+        for key, row in (winds.items() if isinstance(winds, Mapping) else ()):
+            try:
+                slot = out.days.get(date.fromisoformat(key))
+                ahead, latest = row
+            except (TypeError, ValueError):
+                continue
+            if slot is not None:
+                slot.wind_ahead, slot.wind_latest = _num(ahead), _num(latest)
         return out

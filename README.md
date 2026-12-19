@@ -352,7 +352,7 @@ Each carries `source_entity`, `source_integration`, `candidates` and `switched_a
 | `compressorstarts` | starts/uur | Compressor starts in the last hour — see [Short cycling](#short-cycling) |
 | `cop_prestatie` | — | Efficiency against this installation's own norm at the same outdoor temperature and the same half of the season — see [Judging a change](#judging-a-change) |
 | `zonverwachting` | W/m² | Mean error of the Open-Meteo sun forecast three hours ahead; attribute `per_vooruitkijktijd` has the error per lead time (1, 2, 3, 6, 12 h), next to "keep the current clearness" when a sun sensor is set — see [Solar gain correction](#solar-gain-correction) |
-| `warmtevraag_met_zon` | W | What `warmtevraag` would be if it knew today's sun forecast; attribute `score` compares both with the heat actually delivered. Shadow only: it controls nothing, see [Solar gain correction](#solar-gain-correction) |
+| `warmtevraag_met_zon` | W | What `warmtevraag` would be if it knew today's sun forecast; attribute `score` compares both with the heat actually delivered, and `score_wind` does the same with the wind forecast added. Shadow only: it controls nothing, see [Solar gain correction](#solar-gain-correction) |
 | `prijsverschuiving` | EUR | Predicted savings, summed per day, had heat demand been shifted to cheaper hours — only when a tariff is configured, see [Price shift](#price-shift-shadow-measurement) |
 | `plan_nu` | W | The heat output of the current quarter hour in the shifted price plan, next to the flat output, the matching setpoint shift and (with the emitter model) supply temperature. Shadow only: it controls nothing |
 
@@ -463,6 +463,14 @@ Every day is scored afterwards against the heat that was delivered, with a model
 - `zon_achteraf`: with the last forecast for the day itself. If this one wins and `met_zon` does not, the forecast is the weak link.
 
 On installation the days of the past month are filled in from the stored sun forecasts. Those were made up to twelve hours ahead instead of the evening before, so they score slightly too well; `waarvan_teruggevuld` says how many there are. The delivered heat also contains what the room correction of the controller did, so the score says how close the demand is to the delivery, not how much comfort it brings.
+
+**Wind** runs alongside in the same sensor. Wind drives outdoor air through gaps, so the loss grows with wind speed times the temperature difference; how much is learned per house (`extra_w_per_k_per_ms`). The wind comes from Open-Meteo too, not from a weather station, which often stands sheltered. `vraag_met_zon_en_wind_w` is the demand with both, and `score_wind` compares, for calm and windy days and per month:
+
+- `met_zon`: sun only, learned from the same days as the wind variant (so it can differ from `met_zon` in `score`);
+- `met_zon_en_wind`: with the wind forecast of the evening before as well;
+- `wind_achteraf`: with the last wind forecast for the day itself.
+
+Past days have no stored wind forecast, so this starts empty: the first demand after 28 heating days, the first score a day later. Until then `reden_wind` counts along. The state of the sensor itself stays the demand with sun only.
 
 ### The sensors write nothing
 

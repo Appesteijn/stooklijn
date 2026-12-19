@@ -312,8 +312,8 @@ MPC_FORECAST_HOURS = 12
 OPEN_METEO_FORECAST_URL = (
     "https://api.open-meteo.com/v1/forecast"
     "?latitude={lat}&longitude={lon}"
-    "&hourly=shortwave_radiation,cloud_cover"
-    "&forecast_days=2&timezone={tz}"
+    "&hourly=shortwave_radiation,cloud_cover,wind_speed_10m"
+    "&wind_speed_unit=ms&forecast_days=2&timezone={tz}"
 )
 
 # Hoe oud de opgehaalde stralingsreeks mag zijn voordat hij niet meer meetelt.

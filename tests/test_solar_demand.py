@@ -18,10 +18,13 @@ from custom_components.quatt_stooklijn.analysis.heat_loss import (
 )
 from custom_components.quatt_stooklijn.analysis.solar_demand import (
     MIN_LEARN_DAYS,
+    MIN_LEARN_DAYS_WIND,
     Day,
     SolarDemandLog,
+    day_means,
     day_sums,
     fit,
+    fit_wind,
 )
 from custom_components.quatt_stooklijn.analysis.solar_forecast_log import SolarForecastLog
 from custom_components.quatt_stooklijn.coordinator import QuattStooklijnData
@@ -190,6 +193,99 @@ def test_warmteverliesanalyse_geeft_alle_dagen_met_datum():
     assert calculate_heat_loss(df).days[-1] == {"date": "2026-12-03", "temp": 20.0, "heat": 0.0}
 
 
+C, V = 14.0, 4.0      # W/K per m/s, en de wind waarbij U geldt
+
+
+def _wind(i):
+    return 1.0 + (i * 3) % 7
+
+
+def _huis_wind(dagen=60, verwacht=None):
+    log = _huis(dagen)
+    for i, dag in enumerate(log.days.values()):
+        dag.heat_w += C * (_wind(i) - V) * (20.0 - dag.temp)
+        dag.wind_latest = _wind(i)
+        dag.wind_ahead = verwacht(i) if verwacht else _wind(i)
+    return log
+
+
+class TestWind:
+    NA = START + timedelta(days=60)
+
+    def test_vindt_zon_en_wind_terug(self):
+        f = _huis_wind().wind_fit_before(self.NA, U)
+        # De wind is gecentreerd op het gemiddelde van de leerdagen, niet op V;
+        # dat verschil maal het temperatuurverschil past niet precies in T_0.
+        assert f.watt_per_k_ms == pytest.approx(C, rel=0.02)
+        assert f.watt_per_kwh == pytest.approx(K, rel=0.02)
+        assert f.demand(U, 5.0, 1.0, 6.0) == pytest.approx(
+            U * (T0 - 5.0) - K + C * 2.0 * 15.0, abs=5)
+
+    def test_te_weinig_dagen(self):
+        log = _huis_wind(MIN_LEARN_DAYS_WIND - 1)
+        assert log.wind_fit_before(self.NA, U) is None
+        assert log.wind_days(self.NA) == MIN_LEARN_DAYS_WIND - 1
+
+    def test_wind_levert_nooit_warmte(self):
+        rijen = [(_zon(i), _wind(i), U * (T0 - 5.0) - K * _zon(i) - 100 * _wind(i), 5.0)
+                 for i in range(40)]
+        f = fit_wind(rijen, U)
+        zon = fit([(s, h, t) for s, _w, h, t in rijen], U)
+        assert f.watt_per_k_ms == 0.0
+        assert f.watt_per_kwh == pytest.approx(zon.watt_per_kwh)
+        assert f.zero_point == pytest.approx(zon.zero_point)
+
+    def test_constante_wind_is_alleen_zon(self):
+        f = fit_wind([(_zon(i), 3.0, 3000 - K * _zon(i), 5.0) for i in range(40)], U)
+        assert f.watt_per_k_ms == 0.0 and f.watt_per_kwh == pytest.approx(K)
+
+    def test_zon_en_wind_niet_te_scheiden(self):
+        f = fit_wind([(_zon(i), 6.0 - _zon(i), 3000 - K * _zon(i), 5.0)
+                      for i in range(40)], U)
+        assert f.watt_per_k_ms == 0.0 and f.watt_per_kwh == pytest.approx(K)
+
+    def test_niet_doortrekken_boven_de_hardste_wind(self):
+        f = _huis_wind().wind_fit_before(self.NA, U)
+        assert f.demand(U, 5.0, 1.0, 20.0) == f.demand(U, 5.0, 1.0, f.max_wind)
+
+    def test_score_wint_en_verandert_de_zon_niet(self):
+        log = _huis_wind()
+        s = log.wind_score(U)
+        assert s["dagen"] == 60 - MIN_LEARN_DAYS_WIND
+        assert s["alle"]["met_zon_en_wind"]["fout_w"] < 10
+        assert s["alle"]["met_zon"]["fout_w"] > 100
+        voor = log.score(U)
+        for dag in log.days.values():
+            dag.wind_ahead = dag.wind_latest = None
+        assert log.score(U) == voor and log.wind_score(U)["dagen"] == 0
+
+    def test_slechte_windverwachting_is_te_onderscheiden(self):
+        s = _huis_wind(verwacht=lambda i: _wind(i + 2)).wind_score(U)["alle"]
+        assert s["wind_achteraf"]["fout_w"] < 10 < 50 < s["met_zon_en_wind"]["fout_w"]
+
+    def test_wind_ligt_om_middernacht_vast(self):
+        log, gisteren = SolarDemandLog(), START - timedelta(days=1)
+        log.record_forecast(gisteren, {START: 1.0}, 16.5, {START: 5.0})
+        assert log.record_forecast(START, {START: 1.0}, 16.5, {START: 8.0})
+        assert not log.record_forecast(START, {START: 1.0}, 16.5, {})
+        assert (log.days[START].wind_ahead, log.days[START].wind_latest) == (5.0, 8.0)
+        assert log.wind_for(START) == (5.0, True)
+
+    def test_opslag_heen_en_terug_en_oude_opslag(self):
+        log = _huis_wind(3)
+        data = json.loads(json.dumps(log.to_dict()))
+        assert SolarDemandLog.from_dict(data).days == log.days
+        # Zes kolommen, zoals beta.35 t/m beta.37 ze lezen en schrijven.
+        assert all(len(rij) == 6 for rij in data["days"].values())
+        del data["wind"]
+        oud = SolarDemandLog.from_dict(data)
+        assert len(oud) == 3 and oud.wind_for(START) is None
+
+    def test_daggemiddelde(self):
+        uren = [(datetime(2026, 12, 12, h), float(h % 2)) for h in range(24)]
+        assert day_means(uren) == {date(2026, 12, 12): 0.5}
+
+
 class TestSensor:
     NU = datetime(2026, 12, 12, 10, 0, tzinfo=AMS)
 
@@ -212,7 +308,8 @@ class TestSensor:
             _solar_forecast_loaded=True, solar_forecast_log=SolarForecastLog(),
             forecast_hours=lambda: [
                 (vandaag + timedelta(hours=h), 100.0 if 10 <= h % 24 < 20 else 0.0)
-                for h in range(47)])
+                for h in range(47)],
+            wind_hours=lambda: [(vandaag + timedelta(hours=h), 6.0) for h in range(48)])
         s.hass = MagicMock()
         staat = SimpleNamespace(state=str(t_out), attributes={},
                                 last_reported=datetime.now(timezone.utc),
@@ -222,6 +319,7 @@ class TestSensor:
         s._stale_logged = False
         s._log, s._loaded, s._seeded = log or SolarDemandLog(), True, False
         s._score = s._fit_key = s._fit = s._fit_no_sun = None
+        s._fit_wind = s._wind_score = None
         return s
 
     def test_vraag_met_zon(self, monkeypatch):
@@ -243,6 +341,41 @@ class TestSensor:
         s._collect()
         s._store.async_delay_save.assert_called_once()
         assert s._score is score
+
+    def test_vraag_met_wind(self, monkeypatch):
+        s = self._sensor(monkeypatch, _huis_wind(41))
+        s._collect()
+        a = s.extra_state_attributes
+        gem = a["wind_gemiddeld_ms"]
+        assert a["extra_w_per_k_per_ms"] == C and a["reden_wind"] is None
+        assert a["wind_verwacht_ms"] == 6.0 and a["wind_van_tevoren"] is False
+        verwacht = U * (T0 - 5.0) - K * 1.0 + C * (6.0 - V) * 15.0
+        assert a["vraag_met_zon_en_wind_w"] == pytest.approx(verwacht, abs=1)
+        assert gem == pytest.approx(V, abs=0.5) and a["score_wind"]["dagen"] > 0
+        # De stand zelf blijft de vraag met alleen zon.
+        assert s.native_value == round(s._fit.demand(U, 5.0, 1.0))
+        json_bytes(a)
+
+    def test_zonder_wind_gaat_de_zon_door(self, monkeypatch):
+        s = self._sensor(monkeypatch, _huis())
+        s._mpc.wind_hours = lambda: []
+        s._collect()
+        a = s.extra_state_attributes
+        assert s.native_value is not None and a["vraag_met_zon_en_wind_w"] is None
+        assert f"0 van {MIN_LEARN_DAYS_WIND}" in a["reden_wind"]
+        assert a["score_wind"]["dagen"] == 0
+        json_bytes(a)
+
+    def test_wind_hoort_bij_de_stempel_zelf(self, monkeypatch):
+        monkeypatch.setattr(sensor_mod.dt_util, "get_default_time_zone", lambda: AMS)
+        mpc = sensor_mod.QuattMpcSensor.__new__(sensor_mod.QuattMpcSensor)
+        mpc._solar_times, mpc._solar_radiation = ["2026-12-12T00:00"], [0]
+        mpc._wind_speed = [4.5]
+        mpc._solar_fetched_at = sensor_mod.dt_util.utcnow()
+        (uur, wind), = mpc.wind_hours()
+        assert uur.isoformat()[:13] == "2026-12-12T00" and wind == 4.5
+        mpc._solar_fetched_at -= timedelta(hours=9)
+        assert mpc.wind_hours() == []
 
     def test_zonder_leerdagen_een_reden(self, monkeypatch):
         s = self._sensor(monkeypatch)

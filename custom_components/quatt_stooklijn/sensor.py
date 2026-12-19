@@ -209,7 +209,12 @@ _COMPRESSOR_STORE_KEYS = {
 }
 from .highres_log import SAMPLE_INTERVAL, HighResLogStore
 from .room_temperature import async_room_temperature, room_value
-from .analysis.solar_demand import SolarDemandLog, day_sums
+from .analysis.solar_demand import (
+    MIN_LEARN_DAYS_WIND,
+    SolarDemandLog,
+    day_means,
+    day_sums,
+)
 from .analysis.solar_forecast_log import SolarForecastLog
 from .analysis.solar_input import SCALE_MEASURED, Orientation
 from .thermal_store import ThermalModelStore
@@ -1274,6 +1279,8 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         # gisteren niet te onderscheiden van een van vandaag.
         self._solar_times: list[str] = []
         self._solar_fetched_at = None
+        # Wind (m/s) bij dezelfde tijdstempels; leeg als Open-Meteo hem niet gaf.
+        self._wind_speed: list[float | None] = []
         # Online thermal model
         self._thermal_store = ThermalModelStore(coordinator.hass)
         self._highres_store = HighResLogStore(coordinator.hass)
@@ -1490,6 +1497,23 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                 continue
             start = end.astimezone(timezone.utc) - timedelta(hours=1)
             out.append((start.astimezone(tz), value))
+        return out
+
+    def wind_hours(self) -> list[tuple[datetime, float | None]]:
+        """De verwachte wind als (tijdstip, m/s), in lokale tijd.
+
+        Wind is bij Open-Meteo de waarde óp de stempel, geen gemiddelde over het
+        uur ervóór zoals de straling: hier dus geen verschuiving.
+        """
+        if not self._solar_forecast_is_fresh:
+            return []
+        tz = dt_util.get_default_time_zone()
+        out = []
+        for stamp, value in zip(self._solar_times, self._wind_speed):
+            try:
+                out.append((datetime.fromisoformat(stamp).replace(tzinfo=tz), value))
+            except (TypeError, ValueError):
+                continue
         return out
 
     @property
@@ -2530,6 +2554,10 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
                         self._solar_radiation = values
                         self._solar_times = times
                         self._solar_fetched_at = dt_util.utcnow()
+                        # Alleen voor de schaduwmeting: zonder wind gaat de zon
+                        # gewoon door.
+                        wind = hourly.get("wind_speed_10m") or []
+                        self._wind_speed = wind if len(wind) == len(times) else []
                         self._record_solar_forecast(times, values)
                     else:
                         # Een half antwoord is geen antwoord: liever de vorige
@@ -5390,7 +5418,7 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
     _attr_translation_key = "solar_demand"
     _attr_icon = "mdi:home-sun-outline"
     # Verandert met elke buitentemperatuur; de score is uit de opslag na te rekenen.
-    _unrecorded_attributes = frozenset({"score"})
+    _unrecorded_attributes = frozenset({"score", "score_wind"})
 
     def __init__(
         self,
@@ -5414,6 +5442,8 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
         self._fit_key: tuple | None = None
         self._fit = None
         self._fit_no_sun = None
+        self._fit_wind = None
+        self._wind_score: dict | None = None
 
     async def async_added_to_hass(self) -> None:
         try:
@@ -5467,7 +5497,8 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
                 lambda ts: dt_util.as_local(dt_util.utc_from_timestamp(ts)), zero,
             ) > 0
         changed |= self._log.record_forecast(
-            today, day_sums(self._mpc.forecast_hours()), zero
+            today, day_sums(self._mpc.forecast_hours()), zero,
+            day_means(self._mpc.wind_hours()),
         )
         data = self.coordinator.data
         rows = data.heat_loss_hp.days if data is not None else None
@@ -5486,6 +5517,8 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
             self._fit = self._log.fit_before(today, u)
             self._fit_no_sun = self._log.fit_before(today, u, "zonder_zon")
             self._score = self._log.score(u)
+            self._fit_wind = self._log.wind_fit_before(today, u)
+            self._wind_score = self._log.wind_score(u)
 
     def _with_sun(self) -> tuple[float | None, str | None]:
         """(vraag in W, waarom er geen is)."""
@@ -5502,6 +5535,24 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
             return None, "geen verse buitentemperatuur"
         return round(self._fit.demand(u, t_out, sun[0])), None
 
+    def _with_wind(self) -> tuple[float | None, str | None]:
+        """Als ``_with_sun``, met de windverwachting erbij."""
+        value, reden = self._with_sun()
+        if value is None:
+            return None, reden
+        today = dt_util.now().date()
+        if self._fit_wind is None:
+            return None, (
+                f"nog te weinig stookdagen met een windverwachting "
+                f"({self._log.wind_days(today)} van {MIN_LEARN_DAYS_WIND})"
+            )
+        wind, sun = self._log.wind_for(today), self._log.sun_for(today)
+        if wind is None:
+            return None, "geen windverwachting voor vandaag"
+        return round(
+            self._fit_wind.demand(self._u, self._outdoor_temp(), sun[0], wind[0])
+        ), None
+
     @property
     def native_value(self) -> float | None:
         return self._with_sun()[0]
@@ -5513,6 +5564,8 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
         sun = self._log.sun_for(dt_util.now().date())
         u, fit = self._u, self._fit
         zero = self._zero_point()
+        with_wind, reden_wind = self._with_wind()
+        wind, fit_wind = self._log.wind_for(dt_util.now().date()), self._fit_wind
         return {
             "gekoppeld": False,
             "reden": reden,
@@ -5531,6 +5584,14 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
             "minder_w_per_kwh_m2": round(fit.watt_per_kwh, 1) if fit else None,
             "leerdagen": fit.days if fit else 0,
             "score": self._score,
+            "vraag_met_zon_en_wind_w": with_wind,
+            "reden_wind": reden_wind,
+            "wind_verwacht_ms": round(wind[0], 1) if wind else None,
+            "wind_van_tevoren": wind[1] if wind else None,
+            "wind_gemiddeld_ms": round(fit_wind.mean_wind, 1) if fit_wind else None,
+            "extra_w_per_k_per_ms": round(fit_wind.watt_per_k_ms, 1) if fit_wind else None,
+            "leerdagen_wind": self._log.wind_days(dt_util.now().date()),
+            "score_wind": self._wind_score,
         }
 
 
