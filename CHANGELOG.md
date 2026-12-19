@@ -3,6 +3,11 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.39 — nog niet uitgebracht
+
+- Kaart "Warmtevraag met zon": toont nu ook de geleerde windfactor, zodra er
+  genoeg stookdagen met een windverwachting zijn.
+
 ## v0.10.7-beta.38 — 2026-12-19
 
 - **Schaduwsensor `warmtevraag_met_zon` meet nu ook de wind** (idee van

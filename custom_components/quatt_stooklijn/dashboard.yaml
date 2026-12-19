@@ -1701,8 +1701,10 @@ views:
               not none %}Met de windverwachting van vandaag ({{ state_attr(s,
               'wind_verwacht_ms') }} m/s, gemiddeld {{ state_attr(s,
               'wind_gemiddeld_ms') }}) zou de vraag nu **{{ state_attr(s,
-              'vraag_met_zon_en_wind_w') }} W** zijn.{% elif state_attr(s,
-              'reden_wind') %}*Nog geen waarde: {{ state_attr(s, 'reden_wind')
+              'vraag_met_zon_en_wind_w') }} W** zijn. Geleerde windfactor: **{{
+              state_attr(s, 'extra_w_per_k_per_ms') }} W/K per m/s** (extra
+              warmteverlies per m/s boven de gemiddelde wind).{% elif
+              state_attr(s, 'reden_wind') %}*Nog geen waarde: {{ state_attr(s, 'reden_wind')
               }}.*{% endif %}
 
 
