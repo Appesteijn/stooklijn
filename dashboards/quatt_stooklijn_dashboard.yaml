@@ -267,6 +267,7 @@ views:
             header:
               title: Huis thermisch profiel
               show: true
+              show_states: false
             update_interval: 30min
             apex_config:
               chart:
@@ -301,6 +302,7 @@ views:
                   - 4
                   - 0
               legend:
+                show: true
                 position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_optimal_stooklijn_slope
@@ -479,6 +481,7 @@ views:
             header:
               title: COP vs Buitentemperatuur
               show: true
+              show_states: false
             update_interval: 30min
             apex_config:
               chart:
@@ -507,6 +510,7 @@ views:
                   - 0
                   - 7
               legend:
+                show: true
                 position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_average_cop
@@ -990,6 +994,7 @@ views:
             header:
               title: Optimale stooklijn
               show: true
+              show_states: false
             update_interval: 30min
             apex_config:
               chart:
@@ -1018,6 +1023,7 @@ views:
                   - 5
                   - 0
               legend:
+                show: true
                 position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_openquatt_stooklijn
@@ -1615,6 +1621,7 @@ views:
             header:
               title: Zon vandaag — verwacht en gemeten
               show: true
+              show_states: false
             graph_span: 36h
             span:
               start: day
@@ -1625,6 +1632,10 @@ views:
                 apex_config:
                   title:
                     text: W/m²
+            apex_config:
+              legend:
+                show: true
+                position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_zonverwachting
                 name: Gemeten
@@ -1722,6 +1733,7 @@ views:
             header:
               title: Leren over de zon — per meting
               show: true
+              show_states: false
             graph_span: 30d
             update_interval: 1h
             yaxis:
@@ -1738,6 +1750,10 @@ views:
                 apex_config:
                   title:
                     text: Fout zonverwachting 3 u (W/m²)
+            apex_config:
+              legend:
+                show: true
+                position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_modelvergelijking
                 attribute: zonfactor_horizontaal
@@ -1976,6 +1992,7 @@ views:
             header:
               title: Afwijking — advies min werkelijk (24 uur)
               show: true
+              show_states: false
             graph_span: 24h
             apex_config:
               chart:
@@ -1995,6 +2012,7 @@ views:
                     strokeDashArray: 4
                     borderWidth: 1
               legend:
+                show: true
                 position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_stooklijn_fout_aanvoertemperatuur
@@ -2301,6 +2319,7 @@ views:
             header:
               title: Komend etmaal — warmtevraag zonder en met verschuiven
               show: true
+              show_states: false
             graph_span: 24h
             span:
               start: hour
@@ -2329,6 +2348,7 @@ views:
                 height: 280
               legend:
                 show: true
+                position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_prijsverschuiving
                 name: Zonder verschuiven
@@ -2395,6 +2415,7 @@ views:
             header:
               title: Komend etmaal — kamertemperatuur zonder en met verschuiven
               show: true
+              show_states: false
             graph_span: 24h
             span:
               start: hour
@@ -2411,6 +2432,7 @@ views:
                 height: 240
               legend:
                 show: true
+                position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_prijsverschuiving
                 name: Zonder verschuiven
@@ -2545,6 +2567,7 @@ views:
             header:
               title: "Max. aanvoertemperatuur: ingesteld en gevraagd (48 uur)"
               show: true
+              show_states: false
             graph_span: 48h
             yaxis:
               - id: temp
@@ -2561,6 +2584,7 @@ views:
                 curve: smooth
               legend:
                 show: true
+                position: bottom
               grid:
                 padding:
                   right: 55
@@ -2798,6 +2822,7 @@ views:
             header:
               title: Warmtepomp & gasketel vermogen (48 uur)
               show: true
+              show_states: false
             graph_span: 48h
             yaxis:
               - id: power
@@ -2813,6 +2838,7 @@ views:
                 curve: stepline
               legend:
                 show: true
+                position: bottom
             series:
               - entity: sensor.quatt_warmteanalyse_thermisch_vermogen
                 name: HP vermogen
@@ -2928,6 +2954,7 @@ views:
             header:
               title: Compressorstarts per uur & buitentemperatuur (48 uur)
               show: true
+              show_states: false
             graph_span: 48h
             yaxis:
               - id: starts
@@ -2949,6 +2976,7 @@ views:
                 curve: stepline
               legend:
                 show: true
+                position: bottom
               grid:
                 padding:
                   right: 55
@@ -3057,6 +3085,7 @@ views:
             header:
               title: Afwijking advies buiten + kamer (48 uur)
               show: true
+              show_states: false
             graph_span: 48h
             yaxis:
               - id: error
@@ -3082,6 +3111,7 @@ views:
                     strokeDashArray: 0
               legend:
                 show: true
+                position: bottom
               grid:
                 padding:
                   right: 100
@@ -3105,6 +3135,7 @@ views:
             header:
               title: Debiet & buitentemperatuur (48 uur)
               show: true
+              show_states: false
             graph_span: 48h
             yaxis:
               - id: flow
@@ -3126,6 +3157,7 @@ views:
                 curve: smooth
               legend:
                 show: true
+                position: bottom
               grid:
                 padding:
                   right: 55

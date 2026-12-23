@@ -351,6 +351,21 @@ class TestMeegeleverdBestand:
         assert len(kaarten) == 3
         assert all(k.get("layout") == "classic" for k in kaarten)
 
+    def test_grafieken_ogen_gelijk_in_apexcharts_2_en_3(self):
+        """apexcharts-card 3 zet de waarden in de kop aan en de legenda uit
+        (issue #4). Elke grafiek legt beide daarom zelf vast."""
+        from custom_components.quatt_stooklijn.dashboard import _load_shipped
+
+        kaarten = [
+            k for v in _load_shipped()["views"] for s in v.get("sections", [])
+            for k in s.get("cards", []) if k.get("type") == "custom:apexcharts-card"
+        ]
+        assert len(kaarten) == 13
+        for k in kaarten:
+            titel = k["header"]["title"]
+            assert k["header"].get("show_states") is False, titel
+            assert k["apex_config"]["legend"] == {"show": True, "position": "bottom"}, titel
+
     def test_huismodelkaart_gebruikt_de_grens_van_het_model(self):
         from custom_components.quatt_stooklijn.analysis.thermal_model import C_MAX
 

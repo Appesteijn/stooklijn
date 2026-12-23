@@ -3,10 +3,14 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## v0.10.7-beta.39 — nog niet uitgebracht
+## v0.10.7-beta.39 — 2026-12-23
 
 - Kaart "Warmtevraag met zon": toont nu ook de geleerde windfactor, zodra er
   genoeg stookdagen met een windverwachting zijn.
+- **Alle grafieken hebben weer een legenda en geen losse waarden in de kop**
+  (issue #4). apexcharts-card 3 draaide beide standaarden om; beta.36 loste dat
+  voor drie grafieken op, nu geldt het voor alle dertien. Met apexcharts-card 2
+  werken dezelfde instellingen ook.
 
 ## v0.10.7-beta.38 — 2026-12-19
 
