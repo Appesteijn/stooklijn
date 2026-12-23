@@ -3,7 +3,7 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
-## v0.10.7-beta.40 — nog niet uitgebracht
+## v0.10.7-beta.40 — 2026-12-23
 
 - **Uurdata komt nu ook uit de recorder** (stap 2 naar andere warmtepompen dan
   een Quatt). De vriescurve en de terugval van de knikdetectie rekenden alleen
