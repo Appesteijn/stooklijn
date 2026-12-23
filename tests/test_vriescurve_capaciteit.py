@@ -20,6 +20,7 @@ import pytest
 
 from custom_components.quatt_stooklijn.analysis.stooklijn import (
     calculate_stooklijn,
+    capacity_ceiling,
     freezing_capacity,
     measured_capacity_steps,
 )
@@ -123,3 +124,43 @@ class TestInHetAdvies:
         assert sensor._capacity_w(-2.0) == 4200.0
         assert sensor._capacity_w(-3.5) is None
         assert sensor._capacity_w(1.1) == pytest.approx(4911.1, abs=0.1)
+
+
+class TestBovengrens:
+    """capacity_ceiling: de lijn loopt bij zacht weer niet onbeperkt door."""
+
+    def test_meetpieken_tellen_niet(self):
+        gewoon = [6000.0 + 10 * i for i in range(50)]
+        zonder = capacity_ceiling(gewoon)
+        assert zonder == pytest.approx(6490.0 * 1.25)
+        pieken = [25467.0, 19918.0, 19355.0, 16972.0, 14037.0, 12068.0]
+        assert capacity_ceiling(gewoon + pieken) == pytest.approx(zonder)
+
+    def test_te_weinig_uren_geeft_geen_grens(self):
+        assert capacity_ceiling([6000.0] * 9) is None
+        assert capacity_ceiling([]) is None
+        assert capacity_ceiling([math.nan, 0.0, -500.0] * 20) is None
+
+    def test_vermogens_ver_uit_elkaar_geven_geen_grens(self):
+        assert capacity_ceiling([100.0 * 2**i for i in range(12)]) is None
+
+    def test_grens_schuift_mee_als_de_pomp_meer_levert(self):
+        """Geen eigen plafond: aan de grens leveren tilt hem verder op."""
+        eerst = capacity_ceiling([4000.0] * 20)
+        assert capacity_ceiling([4000.0] * 20 + [eerst] * 10) > eerst
+
+    def test_begrensd_bij_zacht_weer_en_niet_bij_kou(self):
+        kw = {"slope": 462.2, "intercept": 7608.3}
+        assert freezing_capacity(9.6, **kw) == pytest.approx(12045.42)
+        assert freezing_capacity(9.6, **kw, ceiling=9500.0) == 9500.0
+        assert freezing_capacity(-4.0, **kw, ceiling=9500.0) == freezing_capacity(-4.0, **kw)
+
+    def test_nooit_onder_wat_gemeten_is(self):
+        assert freezing_capacity(
+            5.0, 462.2, 7608.3, measured=[[-3.0, 6200.0]], ceiling=5000.0
+        ) == 6200.0
+
+    def test_sensor_gebruikt_de_grens(self):
+        sensor = TestInHetAdvies()._sensor(capacity_ceiling=7000.0)
+        assert sensor._capacity_w(10.0) == 7000.0
+        assert TestInHetAdvies()._sensor()._capacity_w(10.0) > 12000.0

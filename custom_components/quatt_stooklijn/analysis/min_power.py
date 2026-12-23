@@ -30,6 +30,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+# Zoveel kolommen van het logboek zijn nodig: ts, t_in, t_out, q_hp_w.
+MIN_POWER_COLUMNS = 4
+
 # Boven dit vermogen draait de warmtepomp. Ruim onder elk compressorminimum en
 # ruim boven de ruis van een stilstaande unit (sluimerverbruik, flowmeter).
 RUNNING_W = 500.0
@@ -93,7 +96,7 @@ def learn_min_power(samples: list[list[float]]) -> MinPowerCurve:
     """
     if len(samples) < 4:
         return MinPowerCurve()
-    arr = np.array([row[:4] for row in samples], dtype=float)
+    arr = np.array([row[:MIN_POWER_COLUMNS] for row in samples], dtype=float)
     # Het logboek kan na een teruglopende klok uit volgorde staan.
     arr = arr[np.argsort(arr[:, 0], kind="stable")]
     ts, t_out, q = arr[:, 0], arr[:, 2], arr[:, 3]

@@ -85,7 +85,6 @@ def _sensor(**states):
     sensor._highres_store = MagicMock()
     sensor._highres_loaded = False
     sensor._min_power = MagicMock(bins={}, at=lambda t: None)
-    sensor._min_power_at = None
     sensor._solar_times = []
     sensor._solar_fetched_at = None
     return sensor

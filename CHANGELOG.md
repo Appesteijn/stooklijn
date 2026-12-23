@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.41 — 2026-12-24
+
+- **Home Assistant hapert niet meer elk uur door de MPC-sensor.** Het leren van
+  het minimumvermogen las elk uur het hele meetlogboek op de hoofdthread. Met een
+  vol logboek (90 dagen) duurde dat op het testhuis meestal 150-220 ms, met een
+  uitschieter van 0,67 s, en dan stond "Updating state for ... took 0.6 seconds"
+  in het log. Het rekenen gebeurt nu op de achtergrond. De uitkomst is dezelfde.
+- **`capaciteit_w` loopt bij zacht weer niet meer onbeperkt op.** De vriescurve
+  werd doorgetrokken: op het testhuis 12 kW bij 9,6 °C, voor een Duo van ongeveer
+  9 kW. De grens ligt nu 25 % boven het hoogste vermogen dat minstens tien uren
+  bevestigen, zodat een losse meetpiek niet telt en de pomp nog kan laten zien
+  dat hij meer kan. Raakt het advies alleen bij een groot kamertekort. De
+  Power House-kalibratie verandert niet.
+
 ## v0.10.7-beta.40 — 2026-12-23
 
 - **Uurdata komt nu ook uit de recorder** (stap 2 naar andere warmtepompen dan

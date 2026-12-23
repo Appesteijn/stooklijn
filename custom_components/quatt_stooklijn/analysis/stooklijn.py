@@ -46,6 +46,11 @@ _LOGGER = logging.getLogger(__name__)
 SOURCE_OFFSET_WARN_TEMP = 1.0    # °C
 SOURCE_OFFSET_WARN_POWER = 250.0  # W
 
+# Bovengrens op de vriescurve bij zacht weer; zie capacity_ceiling().
+CEILING_MIN_HOURS = 10
+CEILING_BAND = 0.10
+CEILING_MARGIN = 1.25
+
 
 @dataclass
 class StooklijnResult:
@@ -75,6 +80,8 @@ class StooklijnResult:
     # freezing_capacity().
     capacity_min_temp: float | None = None
     capacity_measured: list[list[float]] | None = None
+    # Bovengrens voor de doorgetrokken lijn; zie capacity_ceiling().
+    capacity_ceiling: float | None = None
 
     # Optimal stooklijn (from daily usage data)
     slope_optimal: float | None = None
@@ -112,12 +119,39 @@ def measured_capacity_steps(temps, powers) -> list[list[float]]:
     return steps
 
 
+def capacity_ceiling(powers) -> float | None:
+    """Hoe ver de vriescurve bij zacht weer mag doorlopen (W), of None.
+
+    De curve is een lijn door uren onder de knik. Doorgetrokken naar zacht weer
+    groeit hij onbeperkt: op het testhuis 12 kW bij 9,6 °C, voor een Duo van
+    ongeveer 9 kW (24-12-2026).
+
+    Het hoogste gemeten uur is geen bruikbare grens. De uurdata bevat meetpieken
+    (25 kW op hetzelfde huis), dus een vermogen telt pas als
+    ``CEILING_MIN_HOURS`` uren er hooguit ``CEILING_BAND`` onder liggen. En
+    gemeten is wat de pomp leverde, niet wat hij kan: zonder ruimte erboven
+    leert het advies van zijn eigen plafond (zie ``cap_demand``). Daarom
+    ``CEILING_MARGIN`` erbovenop; levert de pomp meer, dan schuift de grens mee.
+    """
+    p = np.asarray(powers, dtype=float)
+    p = np.sort(p[np.isfinite(p) & (p > 0)])
+    if len(p) < CEILING_MIN_HOURS:
+        return None
+    # Per uur: hoeveel uren liggen in [P·(1−band), P]?
+    support = np.arange(1, len(p) + 1) - np.searchsorted(p, p * (1 - CEILING_BAND))
+    confirmed = p[support >= CEILING_MIN_HOURS]
+    if len(confirmed) == 0:
+        return None
+    return float(confirmed[-1] * CEILING_MARGIN)
+
+
 def freezing_capacity(
     t_outdoor: float,
     slope: float | None,
     intercept: float | None,
     min_temp: float | None = None,
     measured: list[list[float]] | None = None,
+    ceiling: float | None = None,
 ) -> float | None:
     """Wat de warmtepomp bij ``t_outdoor`` kan leveren, of None als onbekend.
 
@@ -131,7 +165,8 @@ def freezing_capacity(
       None, liever geen plafond dan een verkeerd;
     - kouder dan het koudste gemeten uur geen lijn doortrekken: None;
     - nooit minder dan wat bij deze of een koudere temperatuur gemeten is
-      (``measured_capacity_steps``).
+      (``measured_capacity_steps``);
+    - bij zacht weer niet verder dan ``ceiling`` (``capacity_ceiling``).
     """
     if not isinstance(slope, (int, float)) or not isinstance(intercept, (int, float)):
         return None
@@ -140,6 +175,8 @@ def freezing_capacity(
     if min_temp is not None and t_outdoor < min_temp:
         return None
     capacity = float(slope * t_outdoor + intercept)
+    if ceiling is not None:
+        capacity = min(capacity, ceiling)
     for t, p in measured or ():
         if t > t_outdoor:
             break
@@ -927,6 +964,9 @@ def calculate_stooklijn(
                 result.capacity_measured = measured_capacity_steps(
                     df_clean["temperatureOutside"].values, df_clean["hpHeat"].values
                 )
+
+                # Over alle uren, ook boven de knik: daar levert de pomp het meest.
+                result.capacity_ceiling = capacity_ceiling(df_hourly["hpHeat"].values)
 
                 # Max-envelope filter
                 df_clean["temp_bin"] = (

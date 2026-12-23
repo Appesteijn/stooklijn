@@ -38,7 +38,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .analysis.model_benchmark import Comparison, compare
-from .analysis.min_power import MinPowerCurve, learn_min_power
+from .analysis.min_power import MIN_POWER_COLUMNS, MinPowerCurve, learn_min_power
 from .analysis.replay import REPLAY_DAYS as REPLAY_SETPOINT_DAYS
 from .analysis.shift_room_temp import TRACK_WINDOW_HOURS
 from .analysis.stooklijn import freezing_capacity
@@ -114,7 +114,6 @@ from .const import (
     CONF_TEMP_ENTITIES,
     CONF_WEATHER_ENTITY,
     COAST_MAX_HOURS,
-    MIN_POWER_RELEARN,
     COAST_STEP_MINUTES,
     COMPRESSOR_REFRESH_INTERVAL,
     COMPRESSOR_STORAGE_KEY,
@@ -1285,9 +1284,8 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         self._thermal_store = ThermalModelStore(coordinator.hass)
         self._highres_store = HighResLogStore(coordinator.hass)
         self._highres_loaded = False
-        # Geleerd minimumvermogen, met het moment van leren; zie min_power_curve.
+        # Geleerd minimumvermogen; zie _async_learn_min_power.
         self._min_power: MinPowerCurve = MinPowerCurve()
-        self._min_power_at: datetime | None = None
         self._thermal_loaded = False
         # De modelvergelijking, voor de 2R2C-kolom in de vooruitblik. Wordt na
         # het aanmaken gezet: die sensor krijgt deze als argument, niet andersom.
@@ -1437,19 +1435,22 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         """Wat de warmtepomp bij deze buitentemperatuur kan leveren, of None.
 
         De vriescurve uit de analyse (zelfde lijn als de Power House-kalibratie
-        gebruikt), niet doorgetrokken onder het koudste gemeten uur en nooit
-        onder wat de pomp aantoonbaar leverde. Zie ``freezing_capacity``.
+        gebruikt), niet doorgetrokken onder het koudste gemeten uur, bij zacht
+        weer begrensd (``capacity_ceiling``) en nooit onder wat de pomp
+        aantoonbaar leverde. Zie ``freezing_capacity``.
         """
         data = getattr(self.coordinator, "data", None)
         stooklijn = getattr(data, "stooklijn", None)
         min_temp = getattr(stooklijn, "capacity_min_temp", None)
         measured = getattr(stooklijn, "capacity_measured", None)
+        ceiling = getattr(stooklijn, "capacity_ceiling", None)
         return freezing_capacity(
             t_outdoor,
             getattr(stooklijn, "slope_local", None),
             getattr(stooklijn, "intercept_local", None),
             min_temp if isinstance(min_temp, (int, float)) else None,
             measured if isinstance(measured, list) else None,
+            ceiling if isinstance(ceiling, (int, float)) else None,
         )
 
     def _resolve_room_setpoint(self) -> tuple[float, str]:
@@ -1588,19 +1589,12 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
     def min_power_curve(self) -> MinPowerCurve:
         """Het laagste continue warmtevermogen per buitentemperatuur.
 
-        Geleerd uit het meetlogboek en een uur bewaard: het minimum verandert
-        alleen met nieuwe runs, en het logboek doorlopen kost bij een vol
-        seizoen een paar milliseconden die niet bij elke state-write horen.
-        Leeg tot er genoeg stabiele runs zijn; zie ``analysis.min_power``.
-        Gedeeld met de uitlooptijd- en de prijsverschuivingssensor.
+        Alleen het bewaarde resultaat: deze property wordt bij elke
+        state-write gelezen. Het leren gebeurt bij het laden en elk uur in
+        ``_async_learn_min_power``. Leeg tot er genoeg stabiele runs zijn; zie
+        ``analysis.min_power``. Gedeeld met de uitlooptijd- en de
+        prijsverschuivingssensor.
         """
-        now = dt_util.utcnow()
-        if (
-            self._min_power_at is None
-            or now - self._min_power_at >= MIN_POWER_RELEARN
-        ):
-            self._min_power = learn_min_power(self.highres_samples)
-            self._min_power_at = now
         return self._min_power
 
     @property
@@ -1784,6 +1778,7 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         # Laad thermal model + forecast direct bij opstarten
         await self._async_load_thermal_model()
         await self._async_load_highres_log()
+        await self._async_learn_min_power()
         await self._async_load_emitter()
         if self.emitter is None:
             # Geen bewaard model (eerste installatie): niet tot de eerste
@@ -2393,12 +2388,30 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
     def _pump_running(self, flow_lph: float | None) -> bool:
         return flow_lph is not None and flow_lph >= MIN_FLOW_LPH
 
+    async def _async_learn_min_power(self) -> None:
+        """Leer het minimumvermogen opnieuw uit het meetlogboek.
+
+        Buiten de event loop. Tot v0.10.7-beta.40 gebeurde dit in de property
+        zelf, dus tijdens een state-write: met een vol logboek (90 dagen) stond
+        Home Assistant daardoor elk uur 150-220 ms stil, met een uitschieter
+        van 0,67 s. Alleen het kopiëren van vier kolommen moet hier nog, want
+        het logboek krijgt er tijdens het rekenen monsters bij.
+        """
+        if not self._highres_loaded:
+            return
+        try:
+            rows = self._highres_store.log.leading_columns(MIN_POWER_COLUMNS)
+            self._min_power = await self.hass.async_add_executor_job(learn_min_power, rows)
+        except Exception:  # noqa: BLE001 — mag laden en uurwerk niet tegenhouden
+            _LOGGER.warning("Minimumvermogen leren mislukt", exc_info=True)
+
     async def _async_hourly_update(self, _now=None) -> None:
         """Hourly: update thermal model with new measurement, then refresh forecast."""
         try:
             await self.async_learn_emitter()
         except Exception:  # noqa: BLE001 — mag het uurwerk niet tegenhouden
             _LOGGER.debug("Afgiftemodel overgeslagen", exc_info=True)
+        await self._async_learn_min_power()
         # Update thermal model
         if self._thermal_loaded:
             self._refresh_u_prior()

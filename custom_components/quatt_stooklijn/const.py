@@ -374,10 +374,6 @@ SOLAR_DEMAND_STORAGE_KEY = "quatt_stooklijn.solar_demand"
 COAST_MAX_HOURS = 12
 COAST_STEP_MINUTES = 15
 
-# Hoe vaak het minimumvermogen opnieuw uit het meetlogboek geleerd wordt.
-# Het verandert alleen met nieuwe runs; zie analysis/min_power.py.
-MIN_POWER_RELEARN = timedelta(hours=1)
-
 # Optioneel: entity die aangeeft dat een externe regelaar de warmtepomp knijpt —
 # een tariefsturing, een dynamisch contract, een eigen script. Leeg = uit (geen
 # filtering). Bij een waarde < FREE wordt de WP geknepen; die minuten worden
