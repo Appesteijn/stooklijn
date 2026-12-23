@@ -8,7 +8,13 @@
           "quatt_start_date": "Startdatum (JJJJ-MM-TT)",
           "quatt_end_date": "Enddatum (JJJJ-MM-TT)",
           "temp_entities": "Außentemperatur-Sensor(en) — der erste verfügbare wird verwendet",
-          "power_entity": "Wärmepumpen-Wärmeleistung (W)"
+          "power_entity": "Wärmepumpen-Wärmeleistung (W)",
+          "heat_energy_entity": "Wärmezähler Wärmepumpe (kWh)",
+          "electric_energy_entity": "Stromzähler Wärmepumpe (kWh)"
+        },
+        "data_description": {
+          "heat_energy_entity": "Nur nötig, wenn die Wärmepumpe keine Heizleistung in W liefert. Den Zähler für die Raumheizung wählen, ohne Warmwasser und Kühlung. Nur für die Analyse; die Live-Empfehlungen brauchen einen Leistungssensor.",
+          "electric_energy_entity": "Nur nötig ohne Sensor für die Leistungsaufnahme. Für den COP; dieselbe Abgrenzung wie beim Wärmezähler wählen."
         }
       },
       "gas": {
@@ -59,7 +65,8 @@
       "invalid_date_range": "Das Enddatum muss nach dem Startdatum liegen",
       "invalid_date_format": "Ungültiges Datumsformat. Bitte JJJJ-MM-TT verwenden",
       "gas_entity_required": "Gaszähler Entität ist erforderlich wenn die Gasanalyse aktiviert ist",
-      "invalid_stooklijn_value": "Heizkurvenwerte müssen Zahlen sein (z.B. -10, 10000)"
+      "invalid_stooklijn_value": "Heizkurvenwerte müssen Zahlen sein (z.B. -10, 10000)",
+      "energy_in_power_field": "In einem Leistungsfeld (W) steht ein Energiezähler (kWh). Bitte unter Wärmezähler oder Stromzähler wählen"
     }
   },
   "options": {
@@ -195,6 +202,8 @@
               "temp_entities": "Außentemperatur",
               "power_entity": "Wärmeleistung Wärmepumpe (W)",
               "power_input_entity": "Elektrische Leistungsaufnahme (W)",
+              "heat_energy_entity": "Wärmezähler Wärmepumpe (kWh)",
+              "electric_energy_entity": "Stromzähler Wärmepumpe (kWh)",
               "flow_entity": "Durchfluss (l/h)",
               "supply_temp_entity": "Vorlauftemperatur (°C)",
               "return_temp_entity": "Rücklauftemperatur (°C)",
@@ -214,6 +223,8 @@
               "temp_entities": "Ein oder mehrere Sensoren; der erste mit einem Wert wird verwendet.",
               "power_entity": "Die gelieferte Wärme. Grundlage für Wärmeverlust und COP.",
               "power_input_entity": "Für den COP und den Stromverbrauch im Steuerungseffekt.",
+              "heat_energy_entity": "Nur nötig, wenn die Wärmepumpe keine Heizleistung in W liefert. Den Zähler für die Raumheizung wählen, ohne Warmwasser und Kühlung. Nur für die Analyse; die Live-Empfehlungen brauchen einen Leistungssensor.",
+              "electric_energy_entity": "Nur nötig ohne Sensor für die Leistungsaufnahme. Für den COP; dieselbe Abgrenzung wie beim Wärmezähler wählen.",
               "flow_entity": "Zur Umrechnung von Leistung in Vorlauftemperatur.",
               "supply_temp_entity": "Zum Vergleich mit der Empfehlung und um zu sehen, ob der Vorlauf die max. Vorlauftemperatur erreicht.",
               "return_temp_entity": "Die Empfehlung rechnet vom Rücklauf aus: Vorlauf = Rücklauf + Leistung / (1,16 × Durchfluss).",
@@ -237,7 +248,8 @@
       "invalid_date_format": "Ungültiges Datumsformat. Verwenden Sie YYYY-MM-DD",
       "price_entity_required": "Ein dynamischer Tarif braucht einen Preissensor mit den Stundenpreisen als Attribut",
       "invalid_date_range": "Das Enddatum muss nach dem Startdatum liegen",
-      "gas_entity_required": "Gaszähler Entität ist erforderlich wenn die Gasanalyse aktiviert ist"
+      "gas_entity_required": "Gaszähler Entität ist erforderlich wenn die Gasanalyse aktiviert ist",
+      "energy_in_power_field": "In einem Leistungsfeld (W) steht ein Energiezähler (kWh). Bitte unter Wärmezähler oder Stromzähler wählen"
     }
   },
   "services": {

@@ -95,6 +95,11 @@ MIN_HEAT_OUTPUT_W = 200
 CONF_POWER_INPUT_ENTITY = "power_input_entity"
 CONF_BOILER_HEAT_ENTITY = "boiler_heat_entity"
 
+# Energietellers (kWh) voor een warmtepomp zonder vermogenssensor. Alleen voor de
+# analyse, en alleen waar geen vermogen gemeten is; zie analysis/energy_counter.py.
+CONF_HEAT_ENERGY_ENTITY = "heat_energy_entity"
+CONF_ELECTRIC_ENERGY_ENTITY = "electric_energy_entity"
+
 # De overige gespiegelde metingen. Elke rol uit sources.MIRROR_SPECS hoort een
 # eigen sleutel te hebben: zonder sleutel kan de gebruiker de bron niet kiezen
 # en wint de detectievolgorde (Quatt vóór OpenQuatt) altijd stilzwijgend.

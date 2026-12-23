@@ -8,7 +8,13 @@
           "quatt_start_date": "Date de début (AAAA-MM-JJ)",
           "quatt_end_date": "Date de fin (AAAA-MM-JJ)",
           "temp_entities": "Capteur(s) de température extérieure — le premier disponible est utilisé",
-          "power_entity": "Capteur de puissance thermique de la pompe à chaleur (W)"
+          "power_entity": "Capteur de puissance thermique de la pompe à chaleur (W)",
+          "heat_energy_entity": "Compteur de chaleur de la pompe à chaleur (kWh)",
+          "electric_energy_entity": "Compteur électrique de la pompe à chaleur (kWh)"
+        },
+        "data_description": {
+          "heat_energy_entity": "Nécessaire uniquement si la pompe à chaleur ne fournit pas de puissance thermique en W. Choisissez le compteur du chauffage, sans eau chaude ni refroidissement. Pour l'analyse uniquement ; les conseils en direct demandent un capteur de puissance.",
+          "electric_energy_entity": "Nécessaire uniquement sans capteur de puissance absorbée. Pour le COP ; choisissez le même périmètre que le compteur de chaleur."
         }
       },
       "gas": {
@@ -59,7 +65,8 @@
       "invalid_date_range": "La date de fin doit être postérieure à la date de début",
       "invalid_date_format": "Format de date invalide. Utilisez AAAA-MM-JJ",
       "gas_entity_required": "L'entité compteur de gaz est requise lorsque l'analyse du gaz est activée",
-      "invalid_stooklijn_value": "Les valeurs de courbe de chauffe doivent être des nombres (ex. -10, 10000)"
+      "invalid_stooklijn_value": "Les valeurs de courbe de chauffe doivent être des nombres (ex. -10, 10000)",
+      "energy_in_power_field": "Un champ de puissance (W) contient un compteur d'énergie (kWh). Choisissez-le sous Compteur de chaleur ou Compteur électrique"
     }
   },
   "options": {
@@ -195,6 +202,8 @@
               "temp_entities": "Température extérieure",
               "power_entity": "Puissance thermique de la pompe à chaleur (W)",
               "power_input_entity": "Puissance électrique absorbée (W)",
+              "heat_energy_entity": "Compteur de chaleur de la pompe à chaleur (kWh)",
+              "electric_energy_entity": "Compteur électrique de la pompe à chaleur (kWh)",
               "flow_entity": "Débit (l/h)",
               "supply_temp_entity": "Température de départ (°C)",
               "return_temp_entity": "Température de retour (°C)",
@@ -214,6 +223,8 @@
               "temp_entities": "Un ou plusieurs capteurs ; le premier qui fournit une valeur est utilisé.",
               "power_entity": "La chaleur fournie. Base des déperditions et du COP.",
               "power_input_entity": "Pour le COP et la consommation électrique dans l'effet du pilotage.",
+              "heat_energy_entity": "Nécessaire uniquement si la pompe à chaleur ne fournit pas de puissance thermique en W. Choisissez le compteur du chauffage, sans eau chaude ni refroidissement. Pour l'analyse uniquement ; les conseils en direct demandent un capteur de puissance.",
+              "electric_energy_entity": "Nécessaire uniquement sans capteur de puissance absorbée. Pour le COP ; choisissez le même périmètre que le compteur de chaleur.",
               "flow_entity": "Pour convertir la puissance en température de départ.",
               "supply_temp_entity": "Pour comparer le conseil, et voir si le départ atteint la température de départ max.",
               "return_temp_entity": "Le conseil part du retour : départ = retour + puissance / (1,16 × débit).",
@@ -237,7 +248,8 @@
       "invalid_date_format": "Format de date invalide. Utilisez AAAA-MM-JJ",
       "price_entity_required": "Un tarif dynamique nécessite un capteur de prix avec les prix horaires en attribut",
       "invalid_date_range": "La date de fin doit être postérieure à la date de début",
-      "gas_entity_required": "L'entité compteur de gaz est requise lorsque l'analyse du gaz est activée"
+      "gas_entity_required": "L'entité compteur de gaz est requise lorsque l'analyse du gaz est activée",
+      "energy_in_power_field": "Un champ de puissance (W) contient un compteur d'énergie (kWh). Choisissez-le sous Compteur de chaleur ou Compteur électrique"
     }
   },
   "services": {

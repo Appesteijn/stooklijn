@@ -8,7 +8,13 @@
           "quatt_start_date": "Start date (YYYY-MM-DD)",
           "quatt_end_date": "End date (YYYY-MM-DD)",
           "temp_entities": "Outside temperature sensor(s) — the first available one is used",
-          "power_entity": "Heat pump heat output sensor (W)"
+          "power_entity": "Heat pump heat output sensor (W)",
+          "heat_energy_entity": "Heat pump heat meter (kWh)",
+          "electric_energy_entity": "Heat pump electricity meter (kWh)"
+        },
+        "data_description": {
+          "heat_energy_entity": "Only needed if your heat pump has no heat output sensor in W. Choose the counter for space heating, without hot water and cooling. Used for the analysis only; the live advice needs a power sensor.",
+          "electric_energy_entity": "Only needed without a power input sensor. Used for the COP; choose the same scope as the heat meter."
         }
       },
       "gas": {
@@ -59,7 +65,8 @@
       "invalid_date_range": "End date must be after start date",
       "invalid_date_format": "Invalid date format. Use YYYY-MM-DD",
       "gas_entity_required": "Gas entity is required when gas analysis is enabled",
-      "invalid_stooklijn_value": "Stooklijn values must be numbers (e.g. -10, 10000)"
+      "invalid_stooklijn_value": "Stooklijn values must be numbers (e.g. -10, 10000)",
+      "energy_in_power_field": "A power field (W) contains an energy counter (kWh). Choose it under Heat meter or Electricity meter"
     }
   },
   "options": {
@@ -195,6 +202,8 @@
               "temp_entities": "Outdoor temperature",
               "power_entity": "Heat pump heat output (W)",
               "power_input_entity": "Electrical power input (W)",
+              "heat_energy_entity": "Heat pump heat meter (kWh)",
+              "electric_energy_entity": "Heat pump electricity meter (kWh)",
               "flow_entity": "Flow (l/h)",
               "supply_temp_entity": "Supply temperature (°C)",
               "return_temp_entity": "Return temperature (°C)",
@@ -214,6 +223,8 @@
               "temp_entities": "One or more sensors; the first one with a value is used.",
               "power_entity": "The delivered heat. Basis of the heat loss and the COP.",
               "power_input_entity": "For the COP and the electricity use in the steering effect.",
+              "heat_energy_entity": "Only needed if your heat pump has no heat output sensor in W. Choose the counter for space heating, without hot water and cooling. Used for the analysis only; the live advice needs a power sensor.",
+              "electric_energy_entity": "Only needed without a power input sensor. Used for the COP; choose the same scope as the heat meter.",
               "flow_entity": "To convert power into supply temperature.",
               "supply_temp_entity": "To compare the advice with, and to see whether the supply reaches the max supply temperature.",
               "return_temp_entity": "The advice starts from the return: supply = return + power / (1.16 × flow).",
@@ -237,7 +248,8 @@
       "invalid_date_format": "Invalid date format. Use YYYY-MM-DD",
       "price_entity_required": "A dynamic tariff needs a price sensor with hourly prices as attributes",
       "invalid_date_range": "End date must be after start date",
-      "gas_entity_required": "Gas entity is required when gas analysis is enabled"
+      "gas_entity_required": "Gas entity is required when gas analysis is enabled",
+      "energy_in_power_field": "A power field (W) contains an energy counter (kWh). Choose it under Heat meter or Electricity meter"
     }
   },
   "services": {

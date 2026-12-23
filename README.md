@@ -122,8 +122,23 @@ them verbatim when you ask for a change. Dutch and English are used interchangea
 - **Start/end date** — The period to analyze (after heat pump installation)
 - **Outside temperature sensor(s)** — Entity picker; add several and the first available one is used, the rest fill gaps
 - **Power sensor** — Entity for total heat pump power
+- **Heat meter / electricity meter (kWh)** — Only for a heat pump without a power sensor in W. See *Heat pumps without a power sensor* below
 
 Leave a field empty and auto-detection picks the entity at runtime. That is usually the better choice: entity IDs differ per Quatt installation (see the v2→v3 device migration), so a value that is right today can be wrong after an update.
+
+#### Heat pumps without a power sensor
+
+Many brands report heat and electricity as a counter in kWh instead of a power in W. Choose those under **Heat meter** and **Electricity meter** (also in the options, section *Measurements*). They only fill hours and days without a power value; a power sensor always wins. Pick the counters for space heating: hot water and cooling in the counter end up in the heat loss.
+
+The integration checks how fine the counter is and shows the result in the attribute `energy_counters` of `sensor.quatt_warmteanalyse_data_statistieken`:
+
+| Counter | Used for |
+|---|---|
+| Fine steps, updates every hour | Everything in the analysis, including the freeze curve |
+| Steps of 250 Wh or more, or fewer than 18 hours with an update on a busy day | Daily analysis only: heat loss, heating curve, COP |
+| Updates once or twice a day | Not used: the heat could belong to the day before |
+
+This covers the analysis. The live supply temperature advice still needs live sensors.
 
 ### Step 2: Gas analysis (optional)
 - **Gas entity** — Cumulative gas meter (m³)

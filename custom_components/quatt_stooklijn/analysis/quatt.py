@@ -42,6 +42,7 @@ from ..discovery import (
     async_resolve_candidates,
     async_resolve_entity,
 )
+from .energy_counter import EnergyCounter, read_counter
 from .gas import stats_rows_to_series
 from .utils import MODE_HEATING, classify_heat_mode
 
@@ -77,8 +78,12 @@ async def _async_fetch_recorder_daily(
     temp_entity: str,
     power_input_entity: str | None = None,
     boiler_heat_entity: str | None = None,
+    counters: dict[str, dict[str, float]] | None = None,
 ) -> pd.DataFrame:
     """Fetch daily mean statistics from HA recorder.
+
+    ``counters`` maps a column to Wh per day from an energy counter. It only
+    fills days for which the power sensor has no value.
 
     Returns a DataFrame with the same columns as the API-based daily data,
     using recorder long-term statistics (available for months of history).
@@ -152,6 +157,13 @@ async def _async_fetch_recorder_daily(
             elif sensor_id == temp_entity:
                 records[day]["avg_temperatureOutside"] = mean_val
 
+    for column, per_day in (counters or {}).items():
+        for day, wh in per_day.items():
+            # Alleen dagen die er al staan: zonder buitentemperatuur is een
+            # dag nergens voor te gebruiken.
+            if day in records:
+                records[day].setdefault(column, wh)
+
     if not records:
         _LOGGER.warning("Recorder statistics returned no usable data")
         return pd.DataFrame()
@@ -192,14 +204,18 @@ async def _async_fetch_recorder_daily(
 
 
 def hourly_from_statistics(
-    stats: dict[str, list[dict]], power_entities: list[str], temp_entities: list[str]
+    stats: dict[str, list[dict]],
+    power_entities: list[str],
+    temp_entities: list[str],
+    heat_counter: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Uurtabel (``hpHeat`` in W, ``temperatureOutside`` in °C) uit de recorder.
 
     Zelfde kolommen en dezelfde index (UTC, begin van het uur) als de uurdata
     uit de Quatt-cloud. Per uur wint de eerste kandidaat die een waarde heeft;
     de volgende vullen alleen de gaten. Alleen uren met warmte én temperatuur:
-    een half uur is voor geen enkele fit bruikbaar.
+    een half uur is voor geen enkele fit bruikbaar. ``heat_counter`` (W per uur
+    uit een energieteller) komt als laatste, na de vermogenssensoren.
     """
     columns = {}
     for column, entities in (
@@ -211,6 +227,10 @@ def hourly_from_statistics(
             if series is None:
                 continue
             combined = series if combined is None else combined.combine_first(series)
+        if column == "hpHeat" and heat_counter is not None:
+            combined = (
+                heat_counter if combined is None else combined.combine_first(heat_counter)
+            )
         if combined is None:
             return pd.DataFrame()
         columns[column] = combined
@@ -244,9 +264,10 @@ async def _async_fetch_recorder_hourly(
     end_date: str,
     power_entities: list[str],
     temp_entities: list[str],
+    heat_counter: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Uurgemiddelden van warmte en buitentemperatuur uit de recorder."""
-    if not power_entities or not temp_entities:
+    if not temp_entities or (not power_entities and heat_counter is None):
         return pd.DataFrame()
     tz = dt_util.get_default_time_zone()
     start_dt = dt_util.as_utc(datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=tz))
@@ -260,9 +281,39 @@ async def _async_fetch_recorder_hourly(
             statistic_ids={*power_entities, *temp_entities},
             period="hour", units=STATS_UNITS, types={"mean"},
         )
-        return hourly_from_statistics(stats or {}, power_entities, temp_entities)
+        return hourly_from_statistics(
+            stats or {}, power_entities, temp_entities, heat_counter
+        )
 
     return await get_instance(hass).async_add_executor_job(_fetch)
+
+
+async def _async_fetch_counters(
+    hass: HomeAssistant, start_date: str, end_date: str, entities: dict[str, str | None]
+) -> dict[str, EnergyCounter]:
+    """Lees de ingestelde energietellers, per kolom van de dagtabel."""
+    wanted = {column: eid for column, eid in entities.items() if eid}
+    if not wanted:
+        return {}
+    tz = dt_util.get_default_time_zone()
+    start_dt = dt_util.as_utc(datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=tz))
+    end_dt = dt_util.as_utc(
+        (datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)).replace(tzinfo=tz)
+    )
+
+    def _fetch() -> dict[str, EnergyCounter]:
+        stats = statistics_during_period(
+            hass, start_time=start_dt, end_time=end_dt,
+            statistic_ids=set(wanted.values()), period="hour",
+            units={"energy": "Wh"}, types={"change"},
+        ) or {}
+        return {column: read_counter(stats.get(eid)) for column, eid in wanted.items()}
+
+    counters = await get_instance(hass).async_add_executor_job(_fetch)
+    for column, counter in counters.items():
+        log = _LOGGER.info if counter.daily else _LOGGER.warning
+        log("Energieteller %s: %s (%d dagen)", wanted[column], counter.status, len(counter.daily))
+    return counters
 
 
 def openquatt_daily_from_hourly(
@@ -514,6 +565,8 @@ async def async_fetch_quatt_insights(
     boiler_heat_entity: str | None = None,
     use_cloud: bool = True,
     temp_entities: list[str] | None = None,
+    heat_energy_entity: str | None = None,
+    electric_energy_entity: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fetch Quatt data using a hybrid approach.
 
@@ -576,6 +629,17 @@ async def async_fetch_quatt_insights(
         hass, anchor, None, ROLE_OUTDOOR_TEMP, discovered=discovered
     )
 
+    # Energietellers, voor een warmtepomp zonder vermogenssensor. Een fout hier
+    # mag de analyse op de vermogenssensoren niet meenemen.
+    counters: dict[str, EnergyCounter] = {}
+    try:
+        counters = await _async_fetch_counters(
+            hass, start_date, end_date,
+            {"totalHpHeat": heat_energy_entity, "totalHpElectric": electric_energy_entity},
+        )
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("Energietellers lezen mislukt", exc_info=True)
+
     df_daily_recorder = await _async_fetch_recorder_daily(
         hass,
         start_date,
@@ -589,6 +653,7 @@ async def async_fetch_quatt_insights(
         or async_resolve_entity(hass, anchor, None, ROLE_POWER_INPUT, discovered=discovered),
         boiler_heat_entity
         or async_resolve_entity(hass, anchor, None, ROLE_BOILER_HEAT, discovered=discovered),
+        counters={column: c.daily for column, c in counters.items()},
     )
 
     # === Step 2: Cached hourly data for historical period (before API window) ===
@@ -763,6 +828,7 @@ async def async_fetch_quatt_insights(
                 end_date,
                 async_resolve_candidates(hass, configured_power, ROLE_TOTAL_POWER, hubs=hubs),
                 async_resolve_candidates(hass, configured_temps, ROLE_OUTDOOR_TEMP, hubs=hubs),
+                counters["totalHpHeat"].hourly if "totalHpHeat" in counters else None,
             ),
         )
         if recorder_hours:
@@ -772,6 +838,11 @@ async def async_fetch_quatt_insights(
             "Uurstatistiek uit de recorder ophalen mislukt; alleen cloud-uren", exc_info=True
         )
     df_hourly.attrs["recorder_hours"] = recorder_hours
+    df_hourly.attrs["energy_counters"] = {
+        name: {"status": counters[column].status, "dagen": len(counters[column].daily)}
+        for name, column in (("warmte", "totalHpHeat"), ("stroom", "totalHpElectric"))
+        if column in counters
+    }
 
     # Label each day heating/cooling/idle from net heat delivery, so cooling
     # days stay identifiable downstream instead of being silently dropped by

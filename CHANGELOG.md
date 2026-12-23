@@ -13,6 +13,15 @@ commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
   veranderen niet. Nagerekend op het testhuis: over 10.494 gedeelde uren is het
   mediane verschil 0 W en 0,02 °C. Nieuw attribuut `hourly_recorder_hours` op
   `data_statistieken`.
+- **Energietellers in kWh als invoer** voor een warmtepomp zonder
+  vermogenssensor. Nieuwe velden "Warmteteller" en "Stroomteller" bij het
+  toevoegen en in de opties (sectie Metingen). Een vermogenssensor gaat altijd
+  voor; de teller vult alleen wat ontbreekt. De integratie beoordeelt zelf hoe
+  fijn de teller is: een grove teller telt alleen per dag mee, en een teller die
+  maar een of twee keer per dag ververst niet. Te zien in het attribuut
+  `energy_counters` op `data_statistieken`. Alleen voor de analyse.
+- **Een kWh-teller in een vermogensveld geeft nu een foutmelding.** Die werd stil
+  als W gelezen.
 
 ## v0.10.7-beta.39 — 2026-12-23
 

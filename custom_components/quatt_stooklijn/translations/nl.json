@@ -8,7 +8,13 @@
           "quatt_start_date": "Startdatum (JJJJ-MM-DD)",
           "quatt_end_date": "Einddatum (JJJJ-MM-DD)",
           "temp_entities": "Buitentemperatuur sensor(en) — de eerste die beschikbaar is wordt gebruikt",
-          "power_entity": "Warmtepomp warmtevermogen sensor (W)"
+          "power_entity": "Warmtepomp warmtevermogen sensor (W)",
+          "heat_energy_entity": "Warmteteller warmtepomp (kWh)",
+          "electric_energy_entity": "Stroomteller warmtepomp (kWh)"
+        },
+        "data_description": {
+          "heat_energy_entity": "Alleen nodig als je warmtepomp geen warmtevermogen in W levert. Kies de teller voor verwarming, zonder warm water en koeling. Alleen voor de analyse; de live adviezen hebben een vermogenssensor nodig.",
+          "electric_energy_entity": "Alleen nodig zonder sensor voor opgenomen vermogen. Voor de COP; kies dezelfde afbakening als bij de warmteteller."
         }
       },
       "gas": {
@@ -59,7 +65,8 @@
       "invalid_date_range": "De einddatum moet na de startdatum liggen",
       "invalid_date_format": "Ongeldig datumformaat. Gebruik JJJJ-MM-DD",
       "gas_entity_required": "Gasmeter entiteit is verplicht wanneer gasanalyse is ingeschakeld",
-      "invalid_stooklijn_value": "Stooklijnwaarden moeten getallen zijn (bijv. -10, 10000)"
+      "invalid_stooklijn_value": "Stooklijnwaarden moeten getallen zijn (bijv. -10, 10000)",
+      "energy_in_power_field": "In een vermogensveld (W) staat een energieteller (kWh). Kies die bij Warmteteller of Stroomteller"
     }
   },
   "options": {
@@ -195,6 +202,8 @@
               "temp_entities": "Buitentemperatuur",
               "power_entity": "Warmtevermogen warmtepomp (W)",
               "power_input_entity": "Opgenomen elektrisch vermogen (W)",
+              "heat_energy_entity": "Warmteteller warmtepomp (kWh)",
+              "electric_energy_entity": "Stroomteller warmtepomp (kWh)",
               "flow_entity": "Debiet (l/h)",
               "supply_temp_entity": "Aanvoertemperatuur (°C)",
               "return_temp_entity": "Retourtemperatuur (°C)",
@@ -214,6 +223,8 @@
               "temp_entities": "Een of meer sensoren; de eerste die een waarde geeft wordt gebruikt.",
               "power_entity": "De geleverde warmte. Basis van het warmteverlies en de COP.",
               "power_input_entity": "Voor de COP en het stroomverbruik in het sturingseffect.",
+              "heat_energy_entity": "Alleen nodig als je warmtepomp geen warmtevermogen in W levert. Kies de teller voor verwarming, zonder warm water en koeling. Alleen voor de analyse; de live adviezen hebben een vermogenssensor nodig.",
+              "electric_energy_entity": "Alleen nodig zonder sensor voor opgenomen vermogen. Voor de COP; kies dezelfde afbakening als bij de warmteteller.",
               "flow_entity": "Voor de omrekening van vermogen naar aanvoertemperatuur.",
               "supply_temp_entity": "Om het advies mee te vergelijken, en om te zien of de aanvoer tegen de max. aanvoertemperatuur aanloopt.",
               "return_temp_entity": "Het advies rekent vanaf de retour: aanvoer = retour + vermogen / (1,16 × debiet).",
@@ -237,7 +248,8 @@
       "invalid_date_format": "Ongeldige datum. Gebruik YYYY-MM-DD",
       "price_entity_required": "Een dynamisch tarief heeft een prijssensor nodig met de uurprijzen als attribuut",
       "invalid_date_range": "De einddatum moet na de startdatum liggen",
-      "gas_entity_required": "Gasmeter entiteit is verplicht wanneer gasanalyse is ingeschakeld"
+      "gas_entity_required": "Gasmeter entiteit is verplicht wanneer gasanalyse is ingeschakeld",
+      "energy_in_power_field": "In een vermogensveld (W) staat een energieteller (kWh). Kies die bij Warmteteller of Stroomteller"
     }
   },
   "services": {

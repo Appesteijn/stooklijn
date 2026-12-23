@@ -23,12 +23,14 @@ from .const import (
     CONF_COMPRESSOR_2_ENTITY,
     CONF_COMPRESSOR_ENTITY,
     CONF_COP_ENTITY,
+    CONF_ELECTRIC_ENERGY_ENTITY,
     CONF_FLOW_ENTITY,
     CONF_GAS_ENABLED,
     CONF_GAS_ENTITY,
     CONF_GAS_CALORIFIC_VALUE,
     CONF_GAS_END_DATE,
     CONF_GAS_START_DATE,
+    CONF_HEAT_ENERGY_ENTITY,
     CONF_HOT_WATER_TEMP_THRESHOLD,
     CONF_INDOOR_TEMP_ENTITY,
     CONF_INDOOR_TEMP_REFERENCES,
@@ -128,6 +130,7 @@ from .discovery import (
     async_discover_quatt_entities,
     async_entity_exists,
 )
+from .helpers import is_energy_unit
 from .advice_sources import ADVICE_SOURCE_OPTIONS
 from .sources import async_source_entity
 
@@ -234,6 +237,8 @@ OPTION_SECTIONS: dict[str, tuple[str, ...]] = {
         CONF_TEMP_ENTITIES,
         CONF_POWER_ENTITY,
         CONF_POWER_INPUT_ENTITY,
+        CONF_HEAT_ENERGY_ENTITY,
+        CONF_ELECTRIC_ENERGY_ENTITY,
         CONF_FLOW_ENTITY,
         CONF_SUPPLY_TEMP_ENTITY,
         CONF_RETURN_TEMP_ENTITY,
@@ -265,6 +270,16 @@ def _gas_errors(values: dict) -> str | None:
         return "invalid_date_format"
     if start >= end:
         return "invalid_date_range"
+    return None
+
+
+def _power_errors(hass, values: dict) -> str | None:
+    """Een kWh-teller in een vermogensveld werd stil als W gelezen."""
+    for key in (CONF_POWER_ENTITY, CONF_POWER_INPUT_ENTITY, CONF_BOILER_HEAT_ENTITY):
+        state = hass.states.get(values[key]) if values.get(key) else None
+        attrs = getattr(state, "attributes", None) or {}
+        if is_energy_unit(str(attrs.get("unit_of_measurement") or "")):
+            return "energy_in_power_field"
     return None
 
 
@@ -337,6 +352,9 @@ class QuattStooklijnConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 date.fromisoformat(user_input[CONF_QUATT_START_DATE])
             except ValueError:
                 errors["base"] = "invalid_date_format"
+            power_error = _power_errors(self.hass, user_input)
+            if power_error:
+                errors["base"] = power_error
 
             if not errors:
                 temp_entities = user_input.get(CONF_TEMP_ENTITIES) or []
@@ -347,6 +365,10 @@ class QuattStooklijnConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_QUATT_START_DATE: user_input[CONF_QUATT_START_DATE],
                     CONF_TEMP_ENTITIES: temp_entities,
                     CONF_POWER_ENTITY: user_input.get(CONF_POWER_ENTITY, ""),
+                    CONF_HEAT_ENERGY_ENTITY: user_input.get(CONF_HEAT_ENERGY_ENTITY, ""),
+                    CONF_ELECTRIC_ENERGY_ENTITY: user_input.get(
+                        CONF_ELECTRIC_ENERGY_ENTITY, ""
+                    ),
                 }
                 return await self.async_step_gas()
 
@@ -363,6 +385,13 @@ class QuattStooklijnConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ),
                     _prefill(CONF_POWER_ENTITY, detected.get(ROLE_TOTAL_POWER)): _entity(
                         "sensor"
+                    ),
+                    # Alleen voor een warmtepomp zonder vermogenssensor.
+                    vol.Optional(CONF_HEAT_ENERGY_ENTITY): _entity(
+                        "sensor", device_class="energy"
+                    ),
+                    vol.Optional(CONF_ELECTRIC_ENERGY_ENTITY): _entity(
+                        "sensor", device_class="energy"
                     ),
                 }
             ),
@@ -564,7 +593,14 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
             gas_error = _gas_errors(result)
             if gas_error:
                 errors["base"] = gas_error
+            power_error = _power_errors(self.hass, result)
+            if power_error:
+                errors["base"] = power_error
             if not errors:
+                # Leeg expliciet bewaren: wat bij het toevoegen is gekozen staat
+                # in entry.data en kwam anders na het wissen gewoon terug.
+                for key in (CONF_HEAT_ENERGY_ENTITY, CONF_ELECTRIC_ENERGY_ENTITY):
+                    result[key] = result.get(key) or ""
                 result[CONF_PERFORMANCE_BASELINE_DATE] = baseline
                 for key in (CONF_GAS_START_DATE, CONF_GAS_END_DATE):
                     if key in result:
@@ -647,6 +683,14 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
                         CONF_POWER_INPUT_ENTITY,
                         _current(CONF_POWER_INPUT_ENTITY, ROLE_POWER_INPUT),
                     ): _entity("sensor"),
+                    _prefill(
+                        CONF_HEAT_ENERGY_ENTITY,
+                        _existing(data.get(CONF_HEAT_ENERGY_ENTITY)),
+                    ): _entity("sensor", device_class="energy"),
+                    _prefill(
+                        CONF_ELECTRIC_ENERGY_ENTITY,
+                        _existing(data.get(CONF_ELECTRIC_ENERGY_ENTITY)),
+                    ): _entity("sensor", device_class="energy"),
                     _prefill(
                         CONF_BOILER_HEAT_ENTITY,
                         _current(CONF_BOILER_HEAT_ENTITY, ROLE_BOILER_HEAT),

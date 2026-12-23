@@ -42,6 +42,8 @@ from .const import (
     CONF_PERFORMANCE_BASELINE_DATE,
     CONF_POWER_ENTITY,
     CONF_POWER_INPUT_ENTITY,
+    CONF_ELECTRIC_ENERGY_ENTITY,
+    CONF_HEAT_ENERGY_ENTITY,
     CONF_QUATT_CLOUD_ENABLED,
     CONF_QUATT_START_DATE,
     CONF_TEMP_ENTITIES,
@@ -182,6 +184,8 @@ class QuattStooklijnCoordinator(DataUpdateCoordinator[QuattStooklijnData]):
                 CONF_QUATT_CLOUD_ENABLED, DEFAULT_QUATT_CLOUD_ENABLED
             ),
             temp_entities=temp_entities,
+            heat_energy_entity=config.get(CONF_HEAT_ENERGY_ENTITY) or None,
+            electric_energy_entity=config.get(CONF_ELECTRIC_ENERGY_ENTITY) or None,
         )
 
         # Step 2: Fetch gas data (if enabled)
@@ -392,6 +396,8 @@ class QuattStooklijnCoordinator(DataUpdateCoordinator[QuattStooklijnData]):
             "hourly_hours": len(df_hourly) if not df_hourly.empty else 0,
             # Waarvan zoveel uit de recorder, omdat de cloud ze niet had.
             "hourly_recorder_hours": df_hourly.attrs.get("recorder_hours", 0),
+            # Per ingestelde energieteller of hij per uur, per dag of niet meetelt.
+            "energy_counters": df_hourly.attrs.get("energy_counters", {}),
             "minute_minutes": len(df_ha_merged) if df_ha_merged is not None and not df_ha_merged.empty else 0,
             "throttle_excluded_minutes": (
                 df_ha_merged.attrs.get("throttle_excluded_minutes", 0)
