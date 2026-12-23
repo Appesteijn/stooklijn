@@ -181,6 +181,7 @@ class QuattStooklijnCoordinator(DataUpdateCoordinator[QuattStooklijnData]):
             use_cloud=config.get(
                 CONF_QUATT_CLOUD_ENABLED, DEFAULT_QUATT_CLOUD_ENABLED
             ),
+            temp_entities=temp_entities,
         )
 
         # Step 2: Fetch gas data (if enabled)
@@ -249,7 +250,7 @@ class QuattStooklijnCoordinator(DataUpdateCoordinator[QuattStooklijnData]):
 
         # Step 3b: Update persistent knee data store
         # Primary: extract recorder minute-data (defrost-filtered, accurate).
-        # Backfill: also add cold-weather hourly points from the API cache for
+        # Backfill: also add cold-weather hourly points (API cache, recorder) for
         # historical dates not yet in the store (e.g. cold spells from before
         # the integration was installed that were never in the recorder window).
         await self._knee_store.async_load()
@@ -268,7 +269,7 @@ class QuattStooklijnCoordinator(DataUpdateCoordinator[QuattStooklijnData]):
             added_hourly = self._knee_store.merge_days(hourly_days)
             if added_hourly > 0:
                 _LOGGER.info(
-                    "Knee data store: backfilled %d days from API cache", added_hourly
+                    "Knee data store: backfilled %d days from hourly data", added_hourly
                 )
                 saved = True
 
@@ -389,6 +390,8 @@ class QuattStooklijnCoordinator(DataUpdateCoordinator[QuattStooklijnData]):
         computed_data_stats = {
             "daily_days": len(df_daily) if not df_daily.empty else 0,
             "hourly_hours": len(df_hourly) if not df_hourly.empty else 0,
+            # Waarvan zoveel uit de recorder, omdat de cloud ze niet had.
+            "hourly_recorder_hours": df_hourly.attrs.get("recorder_hours", 0),
             "minute_minutes": len(df_ha_merged) if df_ha_merged is not None and not df_ha_merged.empty else 0,
             "throttle_excluded_minutes": (
                 df_ha_merged.attrs.get("throttle_excluded_minutes", 0)

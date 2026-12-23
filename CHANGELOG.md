@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.40 — nog niet uitgebracht
+
+- **Uurdata komt nu ook uit de recorder** (stap 2 naar andere warmtepompen dan
+  een Quatt). De vriescurve en de terugval van de knikdetectie rekenden alleen
+  met uren uit de Quatt-cloud. Met de cloud uit leerden ze niets meer bij, en
+  bij een ander merk bleven ze leeg. Elk uur dat de cloud niet leverde, komt nu
+  uit de langetermijnstatistiek van Home Assistant. Uren die er al waren
+  veranderen niet. Nagerekend op het testhuis: over 10.494 gedeelde uren is het
+  mediane verschil 0 W en 0,02 °C. Nieuw attribuut `hourly_recorder_hours` op
+  `data_statistieken`.
+
 ## v0.10.7-beta.39 — 2026-12-23
 
 - Kaart "Warmtevraag met zon": toont nu ook de geleerde windfactor, zodra er

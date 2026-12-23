@@ -112,7 +112,7 @@ API_FETCH_DAYS = 30
 #
 # Uit betekent níet dat de opgebouwde historie verdwijnt: de insights-cache
 # blijft gelezen worden (retentie is 100 jaar, zie cache.py) en levert de oude
-# dagen gewoon aan. Alleen nieuwe dagen komen dan uit de recorder in plaats van
+# dagen gewoon aan. Alleen nieuwe dagen en uren komen dan uit de recorder in plaats van
 # uit de cloud — die tak berekent dezelfde kolommen zelf, COP incluis.
 # Standaard aan, zodat bestaande installaties niets merken.
 CONF_QUATT_CLOUD_ENABLED = "quatt_cloud_enabled"

@@ -202,8 +202,7 @@ Switched off, the integration keeps working:
 - Daily analysis runs on Home Assistant's long-term statistics, which are never purged. It derives heat, electricity, boiler heat and COP itself.
 - Knee detection keeps running on recorder minute data plus the knee data store.
 - The insights cache is still **read**, so everything collected so far keeps contributing. Only new days stop being added.
-
-What you give up is the hourly Quatt detail (a fallback for knee detection and a backfill source for historical cold spells) and the current day, which the API used to supply live before Home Assistant has closed the day's statistics.
+- Hourly detail for the freeze curve and the knee fallback comes from Home Assistant's hourly long-term statistics for every hour the cache does not have.
 
 Worth knowing: this switch does not affect the Quatt HA integration, which polls your CIC locally. If OpenQuatt is your only other source, consider that turning the cloud off leaves each role with a single candidate and no fallback.
 
@@ -876,6 +875,7 @@ The integration combines five data sources for the best balance of coverage, acc
 | Source | Data type | Period | Purpose |
 |--------|-----------|--------|---------|
 | **HA Recorder statistics** | Daily means | Full configured period (months) | Heat loss regression, COP scatter, optimal stooklijn |
+| **HA Recorder hourly statistics** | Hourly means | Every hour the Quatt API and cache do not cover | Envelope analysis (freeze curve), knee detection (fallback and backfill) |
 | **HA Recorder state changes** | Minute-level | Last 30 days | Knee detection (primary), stooklijn estimation |
 | **Knee data store** | Hourly, filtered | Permanent | Knee detection: cold-weather history across winters |
 | **Quatt API** *(optional)* | Hourly detail | Last 30 days | Knee detection (fallback), envelope analysis |
@@ -889,8 +889,9 @@ The integration combines five data sources for the best balance of coverage, acc
 4. **Cached historical data** — Checks the insights cache for any Quatt hourly data from before the 30-day API window. This data was fetched in previous runs and is reused without any API calls.
 5. **Quatt API** — Fetches the last 30 days of hourly data from the Quatt `get_insights` service. Already-cached days are skipped. Used as fallback for knee detection when recorder data is insufficient. Skipped entirely when **Use Quatt cloud API** is off; the cache is still read, so this step then behaves exactly like step 4.
 6. **Merge** — Recorder data forms the base, API data overwrites recent days (more accurate for the last 30 days).
+7. **Hourly gaps** — Hours without API or cache data are filled from the recorder's hourly statistics (heat output and outdoor temperature). This is the only hourly source with the cloud off or with a heat pump other than a Quatt.
 
-**Result:** From the first run you get months of daily data (via recorder), plus 30 days of hourly detail. Both caches grow organically over time, and knee detection improves with each cold period.
+**Result:** From the first run you get months of daily data (via recorder), plus hourly detail for as far back as Home Assistant has statistics. Both caches grow organically over time, and knee detection improves with each cold period.
 
 ## Prediction models
 

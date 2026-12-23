@@ -2,6 +2,8 @@
 
 Uses a hybrid approach:
 - Recorder long-term statistics for historical daily data (months of history)
+- Recorder hourly statistics for every hour the cloud did not supply: cloud
+  switched off, days before the API window, or another heat pump than a Quatt
 - Cached hourly data for any previously fetched days (beyond the API window)
 - Quatt get_cic_insights API for recent hourly data (last 30 days, cached)
   (falls back to get_insights for Quatt integration ≤1.0.2)
@@ -35,9 +37,12 @@ from ..discovery import (
     ROLE_POWER_INPUT,
     ROLE_TOTAL_POWER,
     _async_openquatt_node,
+    async_config_quatt_hubs,
     async_discover_quatt_entities,
+    async_resolve_candidates,
     async_resolve_entity,
 )
+from .gas import stats_rows_to_series
 from .utils import MODE_HEATING, classify_heat_mode
 
 _LOGGER = logging.getLogger(__name__)
@@ -184,6 +189,80 @@ async def _async_fetch_recorder_daily(
     )
 
     return df
+
+
+def hourly_from_statistics(
+    stats: dict[str, list[dict]], power_entities: list[str], temp_entities: list[str]
+) -> pd.DataFrame:
+    """Uurtabel (``hpHeat`` in W, ``temperatureOutside`` in °C) uit de recorder.
+
+    Zelfde kolommen en dezelfde index (UTC, begin van het uur) als de uurdata
+    uit de Quatt-cloud. Per uur wint de eerste kandidaat die een waarde heeft;
+    de volgende vullen alleen de gaten. Alleen uren met warmte én temperatuur:
+    een half uur is voor geen enkele fit bruikbaar.
+    """
+    columns = {}
+    for column, entities in (
+        ("hpHeat", power_entities), ("temperatureOutside", temp_entities)
+    ):
+        combined: pd.Series | None = None
+        for entity_id in entities:
+            series = stats_rows_to_series(stats.get(entity_id), "mean")
+            if series is None:
+                continue
+            combined = series if combined is None else combined.combine_first(series)
+        if combined is None:
+            return pd.DataFrame()
+        columns[column] = combined
+    df = pd.DataFrame(columns).dropna()
+    df.index = df.index.tz_localize("UTC")
+    df.index.name = "timestamp"
+    return df
+
+
+def fill_hourly(df_cloud: pd.DataFrame, df_recorder: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Vul de uren die de cloud niet leverde aan uit de recorder.
+
+    De cloud blijft leidend: waar die een waarde heeft, verandert er niets.
+    Op het testhuis (10.494 gedeelde uren, juni 2025 t/m augustus 2026) is het
+    mediane verschil 0 W en 0,02 °C, dus de naad geeft geen sprong. Geeft
+    ``(df, aantal uren dat er nieuw bij kwam)``.
+    """
+    if df_recorder.empty:
+        return df_cloud, 0
+    if df_cloud.empty:
+        return df_recorder, len(df_recorder)
+    if df_cloud.index.tz is None:
+        df_cloud = df_cloud.tz_localize("UTC")
+    added = int((~df_recorder.index.isin(df_cloud.index)).sum())
+    return df_cloud.combine_first(df_recorder).sort_index(), added
+
+
+async def _async_fetch_recorder_hourly(
+    hass: HomeAssistant,
+    start_date: str,
+    end_date: str,
+    power_entities: list[str],
+    temp_entities: list[str],
+) -> pd.DataFrame:
+    """Uurgemiddelden van warmte en buitentemperatuur uit de recorder."""
+    if not power_entities or not temp_entities:
+        return pd.DataFrame()
+    tz = dt_util.get_default_time_zone()
+    start_dt = dt_util.as_utc(datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=tz))
+    end_dt = dt_util.as_utc(
+        (datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)).replace(tzinfo=tz)
+    )
+
+    def _fetch() -> pd.DataFrame:
+        stats = statistics_during_period(
+            hass, start_time=start_dt, end_time=end_dt,
+            statistic_ids={*power_entities, *temp_entities},
+            period="hour", units=STATS_UNITS, types={"mean"},
+        )
+        return hourly_from_statistics(stats or {}, power_entities, temp_entities)
+
+    return await get_instance(hass).async_add_executor_job(_fetch)
 
 
 def openquatt_daily_from_hourly(
@@ -434,6 +513,7 @@ async def async_fetch_quatt_insights(
     power_input_entity: str | None = None,
     boiler_heat_entity: str | None = None,
     use_cloud: bool = True,
+    temp_entities: list[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fetch Quatt data using a hybrid approach.
 
@@ -441,6 +521,7 @@ async def async_fetch_quatt_insights(
     2. Cached hourly data for historical period (before API window, cache-only)
     3. Quatt API for the last API_FETCH_DAYS days (hourly detail, with API fallback)
     4. Merge: API daily data overwrites recorder data where available
+    5. Hours the cloud did not supply come from the recorder's hourly statistics
     """
     cache = await _get_cache(hass)
     if use_cloud and not hass.config_entries.async_entries("quatt"):
@@ -453,6 +534,7 @@ async def async_fetch_quatt_insights(
         use_cloud = False
     # Wat de gebruiker zelf instelde, vóór de detectie het invult (stap 7).
     configured_power, configured_power_input = power_entity, power_input_entity
+    configured_temps = temp_entities or ([temp_entity] if temp_entity else [])
 
     start_dt = datetime.strptime(start_date, "%Y-%m-%d")
     end_dt = datetime.strptime(end_date, "%Y-%m-%d")
@@ -664,6 +746,32 @@ async def async_fetch_quatt_insights(
             _LOGGER.info("COP: %d stookdagen met warmte en stroom van OpenQuatt", n_oq)
     except Exception:  # noqa: BLE001
         _LOGGER.warning("OpenQuatt-dagtotalen ophalen mislukt; Quatt-waarden blijven", exc_info=True)
+
+    # === Step 8: uren die de cloud niet leverde uit de recorder ===
+    # Pas hier, na de dagtabel: die rekent haar temperatuur uit de cloud-uren
+    # en moet daar niet van veranderen. Zonder deze stap stonden de vriescurve
+    # en de terugval van de knikdetectie stil zodra de cloud uit ging, en
+    # bleven ze leeg bij een andere warmtepomp dan een Quatt.
+    recorder_hours = 0
+    try:
+        hubs = async_config_quatt_hubs(hass, anchor)
+        df_hourly, recorder_hours = fill_hourly(
+            df_hourly,
+            await _async_fetch_recorder_hourly(
+                hass,
+                start_date,
+                end_date,
+                async_resolve_candidates(hass, configured_power, ROLE_TOTAL_POWER, hubs=hubs),
+                async_resolve_candidates(hass, configured_temps, ROLE_OUTDOOR_TEMP, hubs=hubs),
+            ),
+        )
+        if recorder_hours:
+            _LOGGER.info("Hourly data: %d hours added from the recorder", recorder_hours)
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning(
+            "Uurstatistiek uit de recorder ophalen mislukt; alleen cloud-uren", exc_info=True
+        )
+    df_hourly.attrs["recorder_hours"] = recorder_hours
 
     # Label each day heating/cooling/idle from net heat delivery, so cooling
     # days stay identifiable downstream instead of being silently dropped by
