@@ -297,7 +297,7 @@ Almost every Home Assistant installation has this: the built-in [Met.no integrat
 - **Knee temperature** — Detects the outdoor temperature where supplemental heating (boiler) kicks in
 - **Gas comparison** (optional) — Compare heat pump performance with historical gas consumption from before installation
 - **Supply advice and look-ahead** — Calculates a recommended supply temperature in three variants (*Outdoor temperature*, *Outdoor temperature + room*, *House model + room*), plus a 12-hour look-ahead with the learned house model and the weather forecast. The sensors write nothing themselves; see [Choosing how to steer](#choosing-how-to-steer)
-- **Online thermisch model** — Learns how fast your house warms up and cools down (thermal mass Wh/K, solar gain) every hour, with heat loss and constant heat gain held at the heat-loss regression. It feeds the look-ahead, coast time, stored heat and price shift; see [Which model is used where](#which-model-is-used-where)
+- **Online thermisch model** — Learns how fast your house warms up and cools down (thermal mass Wh/K, solar gain) every hour, with heat loss held at the heat-loss regression and constant heat gain taken from the last 14 heating days. It feeds the look-ahead, coast time, stored heat and price shift; see [Which model is used where](#which-model-is-used-where)
 - **Model comparison** — Scores a two-node (2R2C) house model against the running model on held-out data, once a day. Once it is approved for use (it also has to predict cooling with the heat pump off), it feeds the drift limit of the price shift, the room lines and the coast time; it never steers a knob. See [2R2C model](#2r2c-model)
 - **Emitter model** — Learns from the recorder how much water temperature your radiators or floor need for a given heat output, `P = k · (T_water − T_room)^n`. Used for the heating curve points, the hours ahead in the look-ahead and the advice while the pump is stopped. See [Emitter model](#emitter-model)
 - **Quatt advies** — Shows exactly which parameters to ask Quatt to adjust (stookgrens, nominaal vermogen, stooklijn breakpoints)
@@ -918,7 +918,7 @@ The integration uses four house models, an emitter model and two helper curves. 
 |---|---|---|
 | **Heat-loss regression** | A straight line: heat demand = U × (balance point − outdoor) | Daily averages over a season |
 | **Stooklijn / freeze curve** | The heating curve, the knee, and what the heat pump can deliver per outdoor temperature | Minute data of the heat pump |
-| **1R1C** (online) | One thermal mass: U, C, solar factor, constant heat gain | Hourly (RLS), with the hourly mean of heat pump plus boiler from the 5-minute log; U and the constant heat gain are held at the heat-loss regression |
+| **1R1C** (online) | One thermal mass: U, C, solar factor, constant heat gain | Hourly (RLS), with the hourly mean of heat pump plus boiler from the 5-minute log; U is held at the heat-loss regression, the constant heat gain at the heat balance of the last 14 heating days |
 | **2R2C** | Air and building mass as two separate nodes | A nightly fit on the 5-minute log, with U and the total free heat held at the heat-loss regression |
 | **Emitter model** | Water temperature above the room needed for a heat output | Daily, from 60 days of hourly means in the recorder |
 
@@ -950,7 +950,7 @@ Helper curves: the **COP curve** (efficiency per outdoor temperature) and the **
 | Replay | Approved **2R2C** as the house, the heat-loss advice with different catch-up factors as the controller |
 | Chart "Huis thermisch profiel" | Heat-loss regression + stooklijn + freeze curve |
 
-Because the 1R1C takes U and its constant heat gain from the heat-loss regression, its steady state is the same line: U × (room − outdoor) − U × (room − balance point) = U × (balance point − outdoor). What it adds is the dynamics: how much heat the house stores (C) and how strongly it reacts to the sun.
+With fewer than 7 recent heating days the 1R1C takes both U and its constant heat gain from the heat-loss regression, and its steady state is the same line: U × (room − outdoor) − U × (room − balance point) = U × (balance point − outdoor). Once there are enough heating days, the constant heat gain follows the last 14 of them, so the line moves with the season. What the model adds is the dynamics: how much heat the house stores (C) and how strongly it reacts to the sun.
 
 The sun enters each model differently: implicitly in the balance point of the heat-loss regression (the average sun), as a learned factor on horizontal radiation in the 1R1C, and horizontally or on the windows (with a sun sensor) in the 2R2C. See [Solar gain correction](#solar-gain-correction).
 
@@ -976,7 +976,8 @@ C × dT_indoor/dt = Q_hp − U × (T_indoor − T_outdoor) + g × radiation + P_
 ```
 
 - **What it learns itself:** thermal mass C (Wh/K) and solar gain g (W per W/m²)
-- **What it takes from the heat-loss regression:** U, and the constant heat gain P_c = U × (room temperature − balance point). Learned freely, P_c grew along with C (1,406 W against ~970 W from the balance point on the measured house), and the model predicted the room 0.7 °C too warm after 12 hours. Held at the regression, C stays stable and the 12-hour error dropped from 0.66 to 0.41 K
+- **Constant heat gain from the last 14 heating days:** P_c = U × (room − outdoor) − delivered heat − solar gain. One value for the whole season was about 700 W too high in December on the measured house, and the model explained that with an ever heavier house. With fewer than 7 heating days in the last three weeks it falls back to the regression below.
+- **What it takes from the heat-loss regression:** U, and as a fallback the constant heat gain P_c = U × (room temperature − balance point). Learned freely, P_c grew along with C (1,406 W against ~970 W from the balance point on the measured house), and the model predicted the room 0.7 °C too warm after 12 hours. Held at the regression, C stays stable and the 12-hour error dropped from 0.66 to 0.41 K
 - **Input:** every hour the indoor and outdoor temperature and solar radiation, and the mean heat input over that hour from the 5-minute log (heat pump plus boiler). When the log has too few samples, the reading of the heat pump at that moment is the fallback
 - **Convergence:** after ~48 hours of active heating the parameters are usable; the dashboard shows the progress. Until then the look-ahead falls back on the heat-loss regression
 

@@ -81,7 +81,18 @@ C staan en komt P_c zelf op ~1.050 W. Ook 's nachts, dus het is geen zon.
   nul, en de oude blokupdate van `RLSEstimator` ontregelde P dan. Uitgeprobeerd:
   op het koude-starthuis liep C negatief. Met de huidige update (zie
   "Bevriezen in de RLS" hieronder) is dat niet opnieuw geprobeerd.
-- **P_c staat vast op de warmteverliesanalyse** (sinds v0.10.7-beta.2):
+- **P_c komt uit de laatste 14 stookdagen** (`analysis/recent_gain.py`, sinds
+  v0.10.7-beta.42): U × (kamer − buiten) − warmte − g × zon. De seizoenswaarde hieronder
+  is de terugval (< 7 stookdagen in 21 dagen, of een uitkomst buiten bereik).
+  Reden: op het testhuis was P_c in november 758 W, in december 100–250 W; het
+  vaste anker (~860 W) duwde C omhoog vanaf elke startwaarde. Nagespeeld op het
+  logboek (15-10 t/m 26-12-2026, start C 12.000), 12u-fout nov / dec, C eind:
+  vast 0,37 / 0,35 K, 29.300; 14 dagen 0,39 / 0,25 K, 20.800. Venster 7, 21 en 28
+  dagen scheelt weinig. Slechter: zon niet aftrekken (oktober 0,63 tegen 0,46 K)
+  en half terugtrekken naar de seizoenswaarde (december 0,29 K).
+  C kruipt nog steeds omhoog: de kamer is te vlak om hem te meten. In december
+  wint "niets doen" (0,17 K) ook nu nog van het 1R1C.
+- **Terugval: P_c vast op de warmteverliesanalyse** (sinds v0.10.7-beta.2):
   P_c = U × (mediaan kamer 14 d − balanspunt), bijgewerkt bij elke analyse,
   net als het U-anker. Vrij geleerd (θ₄ = P_c/C) groeide P_c in watt mee met
   C: 1.406 W tegen ~970 W uit het balanspunt, en het 1R1C voorspelde de kamer

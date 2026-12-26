@@ -198,6 +198,19 @@ class HighResLog:
         """
         return [row[:count] for row in self._samples]
 
+    def recent_columns(self, count: int, since: float) -> list[list[float]]:
+        """Eerste ``count`` kolommen van de monsters vanaf ``since``, nieuwste eerst.
+
+        Van achteren af gelezen: elk uur op de event loop nodig, en een vol
+        logboek helemaal doorlopen haperde daar (zie v0.10.7-beta.41).
+        """
+        out: list[list[float]] = []
+        for row in reversed(self._samples):
+            if row[0] < since:
+                break
+            out.append(row[:count])
+        return out
+
     def correct_indoor(self, corrections: Mapping[float, float]) -> int:
         """Leg een correctie per uur over de oude kamertemperatuur.
 

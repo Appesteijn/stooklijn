@@ -1327,7 +1327,7 @@ views:
 
               | Zonnewinst | **{{ g }} W/(W/m²)** | Effectief raamoppervlak × glastransmissie |
 
-              | Constante warmtewinst | **{{ pc }} W** | Warmte die niet van warmtepomp of zon komt, zoals bewoners en apparaten{% if state_attr(mpc, 'model_constant_gain_source') == 'warmteverliesanalyse' %} — vast uit de warmteverliesanalyse (balanspunt){% else %} — door het model geleerd{% endif %} |
+              | Constante warmtewinst | **{{ pc }} W** | Warmte die niet van warmtepomp of zon komt, zoals bewoners en apparaten{% if state_attr(mpc, 'model_constant_gain_source') == 'laatste stookdagen' %} — uit de warmtebalans van de laatste 14 stookdagen{% elif state_attr(mpc, 'model_constant_gain_source') == 'warmteverliesanalyse' %} — vast uit de warmteverliesanalyse (balanspunt){% else %} — door het model geleerd{% endif %} |
 
               | Updates | **{{ n }}** ({{ (n / 24) | round(0) | int }}
               dagen) | |

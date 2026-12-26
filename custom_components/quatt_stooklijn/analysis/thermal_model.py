@@ -72,6 +72,10 @@ _P_C = 3  # index van θ₄
 # convergeerde P_c hiermee in een paar dagen.
 P_C_COV_SCALE_W = 1000.0
 
+# Waar een vastgezet P_c vandaan komt (attribuut model_constant_gain_source).
+P_C_SOURCE_BATCH = "warmteverliesanalyse"
+P_C_SOURCE_RECENT = "laatste stookdagen"
+
 # Minimum delta-T between indoor/outdoor to include a sample (avoids
 # numerical issues when the temperature difference is too small)
 MIN_DT_INDOOR_OUTDOOR = 2.0  # °C
@@ -309,6 +313,7 @@ class OnlineRCModel:
         # P_c in watt uit de warmteverliesanalyse, als die er is. Dan leert RLS
         # P_c niet zelf; zie set_p_c_anchor.
         self._p_c_anchor: float | None = None
+        self._p_c_source: str = P_C_SOURCE_BATCH
         self._rls = RLSEstimator(n_params=N_PARAMS)
         # Initialise with reasonable defaults
         self._rls.initialise_from_physics(DEFAULT_U, DEFAULT_C, DEFAULT_G_SOLAR)
@@ -367,8 +372,11 @@ class OnlineRCModel:
         _LOGGER.info("RC model: P_c gezaaid op %.0f W", p_c)
         return True
 
-    def set_p_c_anchor(self, p_c: float | None) -> None:
-        """Zet de constante warmtewinst vast op een waarde uit de warmteverliesanalyse.
+    def set_p_c_anchor(
+        self, p_c: float | None, source: str = P_C_SOURCE_BATCH
+    ) -> None:
+        """Zet de constante warmtewinst vast op een waarde van buiten het model:
+        de laatste stookdagen (``recent_gain``) of de warmteverliesanalyse.
 
         Waarom (gemeten 20-11-2026): vrij geleerd staat P_c in de RLS als
         θ₄ = P_c/C, en groeit hij in watt mee als C verschuift. Op het gemeten
@@ -400,10 +408,11 @@ class OnlineRCModel:
             rls.P[_P_C, :] = 0.0
             rls.P[:, _P_C] = 0.0
             rls.P[_P_C, _P_C] = keep
-            _LOGGER.info("RC model: P_c vastgezet op %.0f W (warmteverliesanalyse)", p_c)
+            _LOGGER.info("RC model: P_c vastgezet op %.0f W (%s)", p_c, source)
         elif p_c is None and was is not None:
             rls.theta[_P_C] = was * rls.theta[2]
         self._p_c_anchor = float(p_c) if p_c is not None else None
+        self._p_c_source = source
 
     def _constant_gain_term(self, theta: np.ndarray) -> float:
         """Bijdrage van P_c aan dT/dt (K/u): θ₃·anker, of θ₄ als hij vrij leert."""
@@ -692,9 +701,9 @@ class OnlineRCModel:
             "g_solar": round(g, 3),
             "constant_gain_w": round(p["P_c"]),
             "constant_gain_seeded": self._p_c_seeded,
-            # "warmteverliesanalyse" = vastgezet (set_p_c_anchor), "geleerd" = RLS.
+            # P_C_SOURCE_* = vastgezet (set_p_c_anchor), "geleerd" = RLS.
             "constant_gain_source": (
-                "warmteverliesanalyse"
+                getattr(self, "_p_c_source", P_C_SOURCE_BATCH)
                 if getattr(self, "_p_c_anchor", None) is not None
                 else "geleerd"
             ),
@@ -716,6 +725,7 @@ class OnlineRCModel:
             "u_prior": self._u_prior,
             "p_c_seeded": self._p_c_seeded,
             "p_c_anchor": getattr(self, "_p_c_anchor", None),
+            "p_c_source": getattr(self, "_p_c_source", P_C_SOURCE_BATCH),
             "prev_t_indoor": self._prev_t_indoor,
             "prev_t_outdoor": self._prev_t_outdoor,
             "prev_q_hp": self._prev_q_hp,
@@ -735,6 +745,7 @@ class OnlineRCModel:
         model._u_prior = data.get("u_prior")
         model._p_c_seeded = bool(data.get("p_c_seeded", False))
         model._p_c_anchor = data.get("p_c_anchor")
+        model._p_c_source = data.get("p_c_source") or P_C_SOURCE_BATCH
         # Niet gepersisteerd: dit beschrijft de laatste update, niet de staat.
         # Wel expliciet zetten — from_dict gebruikt cls.__new__ en slaat
         # __init__ dus over, waardoor elk veld dat hier ontbreekt later een

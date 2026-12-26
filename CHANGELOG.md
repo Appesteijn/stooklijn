@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.42 — 2026-12-26
+
+- **De thermische massa van het huismodel loopt in de winter niet meer zo ver
+  weg.** De constante warmtewinst stond vast op één waarde voor het hele seizoen
+  (testhuis ~860 W), terwijl de warmtebalans in de donkere decemberweken
+  100-250 W gaf. Het model verwachtte elk uur een opwarming die niet kwam en
+  maakte het huis daarom steeds zwaarder: 15.000 → 17.800 Wh/K in tien dagen.
+  De waarde komt nu uit de laatste 14 stookdagen, met de zon eraf. Bij minder dan
+  7 stookdagen in drie weken geldt de warmteverliesanalyse, zoals voorheen.
+  Nagespeeld op het testhuis (15-10 t/m 26-12): december 12 uur vooruit
+  0,35 → 0,25 K, november gelijk (0,37 → 0,39 K). Het attribuut
+  `model_constant_gain_source` toont `laatste stookdagen`. De warmtevraag naar
+  OpenQuatt verandert niet; adviezen met de bron "Huismodel + kamer" wel.
+
 ## v0.10.7-beta.41 — 2026-12-24
 
 - **Home Assistant hapert niet meer elk uur door de MPC-sensor.** Het leren van

@@ -43,6 +43,11 @@ from .analysis.replay import REPLAY_DAYS as REPLAY_SETPOINT_DAYS
 from .analysis.shift_room_temp import TRACK_WINDOW_HOURS
 from .analysis.stooklijn import freezing_capacity
 from .analysis.thermal_model import (
+    G_MAX,
+    G_MIN,
+    P_C_MAX,
+    P_C_MIN,
+    P_C_SOURCE_RECENT,
     AdviceDemand,
     BalanceBias,
     OnlineRCModel,
@@ -2241,16 +2246,42 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
         slope = heat_loss.slope
         if slope is not None:
             self._thermal_store.model.set_u_prior(-slope)
-            # P_c volgt de warmteverliesanalyse, net als U: P_c = U × (T_kamer −
-            # T_balans). Vrij geleerd liep hij weg (1.406 W tegen ~970 W uit het
+            # Eerst de laatste stookdagen: één waarde voor het hele seizoen was
+            # in december ~700 W te hoog en duwde C weg (zie recent_gain).
+            # Zonder genoeg stookdagen de warmteverliesanalyse, net als U:
+            # P_c = U × (T_kamer − T_balans). Vrij geleerd liep hij weg (1.406 W tegen ~970 W uit het
             # balanspunt) en voorspelde het 1R1C de kamer na 12 uur 0,7 °C te
             # warm. Nagespeeld (23-10 t/m 20-11-2026): met anker C stabiel rond
             # 14.000 Wh/K en testfout 0,409 K, zonder 0,662 K. Zie
             # OnlineRCModel.set_p_c_anchor en CLAUDE.md.
-            if heat_loss.balance_point is not None:
+            recent = self._recent_constant_gain(-slope)
+            if recent is not None:
+                self._thermal_store.model.set_p_c_anchor(recent, P_C_SOURCE_RECENT)
+            elif heat_loss.balance_point is not None:
                 self._thermal_store.model.set_p_c_anchor(
                     -slope * (self._indoor_reference() - heat_loss.balance_point)
                 )
+
+    def _recent_constant_gain(self, u: float) -> float | None:
+        """P_c uit de laatste stookdagen van het logboek, of None.
+
+        Buiten het bereik dat het model aanneemt ook None: dan klopt er iets
+        niet aan de meting (bijvoorbeeld een ketel die niet meetelt), en is de
+        warmteverliesanalyse de betere keuze.
+        """
+        from .analysis.recent_gain import LOOKBACK_DAYS, recent_constant_gain
+
+        if not getattr(self, "_highres_loaded", False):
+            return None
+        params = self._thermal_store.model.raw_params
+        if params is None:
+            return None
+        now = dt_util.utcnow().timestamp()
+        rows = self._highres_store.log.recent_columns(5, now - LOOKBACK_DAYS * 86400)
+        p_c = recent_constant_gain(rows, now, u, min(max(params["g"], G_MIN), G_MAX))
+        if p_c is None or not P_C_MIN <= p_c <= P_C_MAX:
+            return None
+        return p_c
 
     def _indoor_reference(self) -> float:
         """Kamertemperatuur waarop de balans rekent: mediaan van 14 dagen logboek.
