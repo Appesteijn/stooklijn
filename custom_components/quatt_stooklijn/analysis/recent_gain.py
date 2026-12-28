@@ -39,6 +39,30 @@ MIN_SAMPLES = 240
 _DAY_S = 86400.0
 
 
+def heating_days(
+    rows: Sequence[Sequence[float]], now_ts: float, lookback_days: int, limit: int | None,
+) -> list[np.ndarray]:
+    """Daggemiddelden (tijdstip, kamer, buiten, warmte, zon) van de stookdagen,
+    nieuwste eerst. Etmalen lopen terug vanaf ``now_ts``."""
+    if not len(rows):
+        return []
+    data = np.asarray([r[:5] for r in rows], dtype=float)
+    data = data[np.isfinite(data).all(axis=1)]
+    age = np.floor((now_ts - data[:, 0]) / _DAY_S)
+    days: list[np.ndarray] = []
+    for day in range(lookback_days):
+        block = data[age == day]
+        if len(block) < MIN_SAMPLES:
+            continue
+        means = block.mean(axis=0)
+        if means[3] < ANCHOR_MAX_Q_HP_W:
+            continue
+        days.append(means)
+        if limit is not None and len(days) == limit:
+            break
+    return days
+
+
 def recent_constant_gain(
     rows: Sequence[Sequence[float]], now_ts: float, u: float | None, g: float | None,
 ) -> float | None:
@@ -48,22 +72,11 @@ def recent_constant_gain(
     het logboek). Etmalen lopen terug vanaf ``now_ts``, zodat elk etmaal een
     volledige dag-nachtcyclus heeft.
     """
-    if u is None or u <= 0 or g is None or not np.isfinite(g) or not len(rows):
+    if u is None or u <= 0 or g is None or not np.isfinite(g):
         return None
-    data = np.asarray([r[:5] for r in rows], dtype=float)
-    data = data[np.isfinite(data).all(axis=1)]
-    age = np.floor((now_ts - data[:, 0]) / _DAY_S)
-    gains: list[float] = []
-    for day in range(LOOKBACK_DAYS):
-        block = data[age == day]
-        if len(block) < MIN_SAMPLES:
-            continue
-        _, t_in, t_out, heat, sun = block.mean(axis=0)
-        if heat < ANCHOR_MAX_Q_HP_W:
-            continue
-        gains.append(u * (t_in - t_out) - heat - g * sun)
-        if len(gains) == DAYS:
-            break
-    if len(gains) < MIN_DAYS:
+    days = heating_days(rows, now_ts, LOOKBACK_DAYS, DAYS)
+    if len(days) < MIN_DAYS:
         return None
-    return float(np.mean(gains))
+    return float(np.mean([u * (t_in - t_out) - heat - g * sun
+                          for _, t_in, t_out, heat, sun in days]))
+

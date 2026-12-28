@@ -3,6 +3,30 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.43 — 2026-12-28
+
+- **De vooruitblik met het 2R2C komt in de winter niet meer te warm uit.** De
+  gratis warmte van het 2R2C trok de zon van de laatste twee weken af van een
+  balanspunt dat de zon van het hele seizoen bevat; in december kwam de interne
+  warmte daardoor ~300 W te hoog uit (testhuis: 682 W). De fit krijgt nu de
+  warmtebalans van de stookdagen uit zijn eigen venster, en wie vooruitrekent
+  (vooruitblik, driftgrens, uitlooptijd) gebruikt de interne warmte uit de
+  laatste 14 stookdagen, net als het 1R1C sinds beta.42. De geleerde waarde
+  staat in `P_int_fit`. Nagespeeld op het testhuis (vier weken december,
+  12 uur vooruit): 0,31 → 0,21 K, gemiddelde afwijking +0,24 → +0,07 K.
+- **De constante warmtewinst van het 1R1C springt niet meer terug** zodra er
+  even te weinig stookdagen zijn (in het tussenseizoen schommelt dat rond de
+  grens). De laatste waarde uit de stookdagen blijft dan tot 30 dagen staan,
+  met bron `laatste stookdagen, vastgehouden`. Een wissel van bron staat in het
+  log.
+- **Geen hapering meer door de schaduwsensor "warmtevraag met zon".** De scores
+  werden op de hoofdthread berekend; op het testhuis gaf dat al 0,69 s
+  "Updating state took", en met een vol logboek wordt dat meer. Het rekenen
+  gebeurt nu op de achtergrond.
+- Dashboard, kaart "Lerend huismodel": de constante warmtewinst heet nu wat hij
+  is, een restpost (bewoners en apparaten, maar ook wind en meetfouten, dus soms
+  negatief), en kent de nieuwe bron.
+
 ## v0.10.7-beta.42 — 2026-12-26
 
 - **De thermische massa van het huismodel loopt in de winter niet meer zo ver

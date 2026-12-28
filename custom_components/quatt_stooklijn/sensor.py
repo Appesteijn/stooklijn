@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -218,6 +219,7 @@ from .analysis.solar_demand import (
     SolarDemandLog,
     day_means,
     day_sums,
+    refit,
 )
 from .analysis.solar_forecast_log import SolarForecastLog
 from .analysis.solar_input import SCALE_MEASURED, Orientation
@@ -2254,11 +2256,24 @@ class QuattMpcSensor(CoordinatorEntity[QuattStooklijnCoordinator], SensorEntity)
             # warm. Nagespeeld (23-10 t/m 20-11-2026): met anker C stabiel rond
             # 14.000 Wh/K en testfout 0,409 K, zonder 0,662 K. Zie
             # OnlineRCModel.set_p_c_anchor en CLAUDE.md.
+            #
+            # Geen nieuwe waarde uit de stookdagen: eerst de laatste vasthouden
+            # (hoogstens P_C_HOLD_DAYS), pas dan de seizoenswaarde. Die ligt in
+            # het tussenseizoen ~1 kW anders, en het aantal stookdagen schommelt
+            # dan rond de grens (analyse 28-12-2026, §1c).
+            model = self._thermal_store.model
+            now = dt_util.utcnow().timestamp()
             recent = self._recent_constant_gain(-slope)
             if recent is not None:
-                self._thermal_store.model.set_p_c_anchor(recent, P_C_SOURCE_RECENT)
+                model.set_p_c_anchor(recent, P_C_SOURCE_RECENT, at=now)
+            elif model.hold_recent_p_c(now):
+                pass
             elif heat_loss.balance_point is not None:
-                self._thermal_store.model.set_p_c_anchor(
+                # Zonder zonaftrek: op het logboek (15-10 t/m 28-12-2026) was
+                # "min g × zon van de stookdagen" slechter (12u-fout okt 0,85
+                # tegen 0,68 K, dec online 37 tegen 85 %), anders dan de
+                # nabootsing van de analyse van 28-12 verwachtte.
+                model.set_p_c_anchor(
                     -slope * (self._indoor_reference() - heat_loss.balance_point)
                 )
 
@@ -5488,6 +5503,10 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
         self._fit_no_sun = None
         self._fit_wind = None
         self._wind_score: dict | None = None
+        # Het rekenen loopt in de executor (zie _async_refit): de opdracht die
+        # nog moet, en de taak die hem uitvoert.
+        self._refit_job: tuple | None = None
+        self._refit_task: asyncio.Task | None = None
 
     async def async_added_to_hass(self) -> None:
         try:
@@ -5558,11 +5577,35 @@ class QuattSolarDemandSensor(QuattHeatDemandSensor):
         key = (today, u)
         if measured or key != self._fit_key:
             self._fit_key = key
-            self._fit = self._log.fit_before(today, u)
-            self._fit_no_sun = self._log.fit_before(today, u, "zonder_zon")
-            self._score = self._log.score(u)
-            self._fit_wind = self._log.wind_fit_before(today, u)
-            self._wind_score = self._log.wind_score(u)
+            # Alleen de kopie hier; het rekenen niet. Tot beta.42 stond dat
+            # hier, en met een vol logboek kost het 0,4–0,7 s (analyse
+            # 28-12-2026; live 26-12 al 0,69 s "Updating state took").
+            self._refit_job = (self._log.copy(), today, u)
+            if self._refit_task is None or self._refit_task.done():
+                self._refit_task = self.hass.async_create_task(self._async_refit())
+
+    async def _async_refit(self) -> None:
+        """Modellen en scores opnieuw, buiten de event loop.
+
+        Komt er tijdens het rekenen een nieuwere opdracht, dan wint die en
+        wordt de oude uitkomst niet getoond. Mislukt het, dan blijft de vorige
+        uitkomst staan en probeert de volgende hartslag het opnieuw.
+        """
+        while self._refit_job is not None:
+            log, day, u = self._refit_job
+            self._refit_job = None
+            try:
+                result = await self.hass.async_add_executor_job(refit, log, day, u)
+            except Exception:  # noqa: BLE001 — een schaduwmeting mag niets tegenhouden
+                _LOGGER.warning("Warmtevraag met zon: scores rekenen mislukt", exc_info=True)
+                self._fit_key = None
+                continue
+            if self._refit_job is not None:
+                continue
+            self._fit, self._fit_no_sun = result.fit, result.fit_no_sun
+            self._score, self._fit_wind = result.score, result.fit_wind
+            self._wind_score = result.wind_score
+            self.async_write_ha_state()
 
     def _with_sun(self) -> tuple[float | None, str | None]:
         """(vraag in W, waarom er geen is)."""

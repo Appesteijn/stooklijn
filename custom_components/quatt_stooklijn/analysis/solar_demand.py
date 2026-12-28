@@ -262,6 +262,16 @@ class SolarDemandLog:
     def __len__(self) -> int:
         return len(self.days)
 
+    def copy(self) -> SolarDemandLog:
+        """Een kopie om buiten de event loop mee te rekenen.
+
+        ``Day`` wordt ter plekke bijgewerkt (``record_measured``), dus de dagen
+        zelf worden ook gekopieerd, niet alleen de dict.
+        """
+        out = SolarDemandLog()
+        out.days = {d: replace(s) for d, s in self.days.items()}
+        return out
+
     # -- vastleggen --------------------------------------------------------
 
     def record_forecast(
@@ -578,3 +588,29 @@ class SolarDemandLog:
             if slot is not None:
                 slot.wind_ahead, slot.wind_latest = _num(ahead), _num(latest)
         return out
+
+
+@dataclass(frozen=True)
+class Refit:
+    """Alles wat de schaduwsensor opnieuw uitrekent als er een dag of U bijkomt."""
+
+    fit: Fit | None
+    fit_no_sun: Fit | None
+    score: dict
+    fit_wind: WindFit | None
+    wind_score: dict
+
+
+def refit(log: SolarDemandLog, day: date, u: float) -> Refit:
+    """Modellen en scores voor ``day``. Voor de executor: met een vol logboek
+    (``KEEP_DAYS``) kosten de twee scores samen 0,4–0,7 s, want ze leren voor
+    elke gescoorde dag een model uit de 60 dagen ervoor. Geef een kopie mee
+    (``SolarDemandLog.copy``); het origineel verandert op de event loop.
+    """
+    return Refit(
+        fit=log.fit_before(day, u),
+        fit_no_sun=log.fit_before(day, u, "zonder_zon"),
+        score=log.score(u),
+        fit_wind=log.wind_fit_before(day, u),
+        wind_score=log.wind_score(u),
+    )

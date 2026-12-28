@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, datetime, timedelta, timezone
 import json
 import math
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -25,6 +26,7 @@ from custom_components.quatt_stooklijn.analysis.solar_demand import (
     day_sums,
     fit,
     fit_wind,
+    refit,
 )
 from custom_components.quatt_stooklijn.analysis.solar_forecast_log import SolarForecastLog
 from custom_components.quatt_stooklijn.coordinator import QuattStooklijnData
@@ -320,6 +322,21 @@ class TestSensor:
         s._log, s._loaded, s._seeded = log or SolarDemandLog(), True, False
         s._score = s._fit_key = s._fit = s._fit_no_sun = None
         s._fit_wind = s._wind_score = None
+        s._refit_job = s._refit_task = None
+        s.async_write_ha_state = MagicMock()
+        s.executor_calls = []
+
+        async def executor(func, *args):
+            s.executor_calls.append(func)
+            return func(*args)
+
+        def create_task(coro):
+            # Meteen uitvoeren: de tests lezen de uitkomst na _collect().
+            asyncio.run(coro)
+            return SimpleNamespace(done=lambda: True)
+
+        s.hass.async_add_executor_job = executor
+        s.hass.async_create_task = create_task
         return s
 
     def test_vraag_met_zon(self, monkeypatch):
@@ -341,6 +358,58 @@ class TestSensor:
         s._collect()
         s._store.async_delay_save.assert_called_once()
         assert s._score is score
+
+    def test_rekenen_loopt_via_de_executor(self, monkeypatch):
+        s = self._sensor(monkeypatch, _huis())
+        taken = []
+        s.hass.async_create_task = lambda coro: taken.append(coro) or SimpleNamespace(
+            done=lambda: False)
+        with patch.object(SolarDemandLog, "score", side_effect=AssertionError("op de loop")):
+            s._collect()
+        # Op de loop alleen vastleggen en kopiëren; het rekenen is een taak.
+        assert len(taken) == 1 and s._score is None
+        asyncio.run(taken[0])
+        assert s.executor_calls == [refit]
+        assert s._score is not None and s._score["dagen"] > 0
+        s.async_write_ha_state.assert_called_once()
+
+    def test_nieuwere_opdracht_wint(self, monkeypatch):
+        s = self._sensor(monkeypatch, _huis())
+        s.hass.async_create_task = lambda coro: (coro.close(), SimpleNamespace(done=lambda: False))[1]
+        s._collect()
+        eerste = s._refit_job
+        s._fit_key = None
+        s._collect()  # taak loopt nog: geen tweede taak, wel een nieuwe opdracht
+        assert s._refit_job is not eerste
+        gezien = []
+
+        async def executor(func, log, day, u):
+            gezien.append(u)
+            if len(gezien) == 1:
+                s._refit_job = (log, day, u + 1.0)  # komt binnen tijdens het rekenen
+            return func(log, day, u)
+
+        s.hass.async_add_executor_job = executor
+        asyncio.run(s._async_refit())
+        assert gezien == [U, U + 1.0]
+        s.async_write_ha_state.assert_called_once()
+
+    def test_fout_laat_de_vorige_uitkomst_staan(self, monkeypatch):
+        s = self._sensor(monkeypatch, _huis())
+        s._collect()
+        score = s._score
+        s._fit_key = None
+        s.hass.async_add_executor_job = AsyncMock(side_effect=ValueError("stuk"))
+        s._collect()
+        assert s._score is score and s._fit_key is None
+
+    def test_kopie_staat_los_van_het_logboek(self):
+        log = _huis()
+        dag = next(iter(log.days))
+        kopie = log.copy()
+        log.days[dag].heat_w = -1.0
+        assert kopie.days[dag].heat_w != -1.0
+        assert kopie.to_dict() != log.to_dict()
 
     def test_vraag_met_wind(self, monkeypatch):
         s = self._sensor(monkeypatch, _huis_wind(41))

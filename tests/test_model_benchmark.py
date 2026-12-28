@@ -18,6 +18,7 @@ import pytest
 from custom_components.quatt_stooklijn.analysis import model_benchmark as mb
 from custom_components.quatt_stooklijn.analysis.thermal_model_2r2c import (
     MIN_TRAIN_HOURS,
+    TwoStateParams,
     Validation,
 )
 from custom_components.quatt_stooklijn.sensor import QuattModelBenchmarkSensor
@@ -567,11 +568,22 @@ class TestGoedkeuringVoorGebruik:
     def test_kapotte_opslag_geeft_none(self):
         assert mb.Comparison.from_storage({"rmse_k": 1.0}) is None
 
-    def test_ankers_uit_het_logboek(self):
-        rijen = [[1_795_000_000 + 300 * i, 20.0, 5.0, 2000.0, 50.0, None]
-                 for i in range(14 * 288)]
-        a = mb.anchors_from_rows(rijen, 280.0, 16.5)
+    def test_ankers_uit_de_stookdagen_van_het_venster(self):
+        """Gratis warmte uit de warmtebalans van de stookdagen, met hun zon;
+        dagen zonder stoken tellen niet, hoe zonnig ook."""
+        t0 = 1_795_000_000
+        stook = [[t0 + 300 * i, 20.0, 5.0, 2000.0, 20.0, None] for i in range(7 * 288)]
+        zomer = [[t0 + 300 * i, 20.0, 15.0, 0.0, 200.0, None]
+                 for i in range(7 * 288, 28 * 288)]
+        a = mb.anchors_from_rows(stook + zomer, 280.0, 16.5)
         assert a.u == 280.0
+        assert a.p_free_w == pytest.approx(280.0 * 15.0 - 2000.0)
+        assert a.sun_mean_wm2 == pytest.approx(20.0)
+
+    def test_te_weinig_stookdagen_dan_het_balanspunt(self):
+        rijen = [[1_795_000_000 + 300 * i, 20.0, 5.0, 2000.0 if i < 3 * 288 else 0.0,
+                  50.0, None] for i in range(14 * 288)]
+        a = mb.anchors_from_rows(rijen, 280.0, 16.5)
         assert a.p_free_w == pytest.approx(280.0 * 3.5)
         assert a.sun_mean_wm2 == pytest.approx(50.0)
 
@@ -580,6 +592,33 @@ class TestGoedkeuringVoorGebruik:
                  for i in range(14 * 288)]
         assert mb.anchors_from_rows(rijen, None, 16.5) is None
         assert mb.anchors_from_rows(rijen[:100], 280.0, 16.5) is None
+
+
+class TestActueleP_int:
+    """P_int voor wie vooruitrekent: uit de laatste stookdagen (naspeling 28-12)."""
+
+    PARAMS = {"U": 280.0, "Ci": 14000.0, "Cm": 60000.0, "Hm": 3000.0, "g": 8.0,
+              "P_int": 600.0, "alpha": 0.7}
+
+    def _rijen(self, dagen, warmte=2000.0, zon=20.0):
+        return [[1_795_000_000 + 300 * i, 20.0, 5.0, warmte, zon, None]
+                for i in range(dagen * 288)]
+
+    def test_uit_de_laatste_stookdagen(self):
+        p = mb.current_p_int(self.PARAMS, self._rijen(14, warmte=3500.0), 280.0)
+        assert p["P_int"] == pytest.approx(280.0 * 15.0 - 3500.0 - 8.0 * 20.0)
+        assert p["P_int_fit"] == 600.0
+        assert self.PARAMS["P_int"] == 600.0          # het origineel blijft
+        TwoStateParams.from_dict(p)                    # extra sleutel stoort niet
+
+    def test_te_weinig_stookdagen_ongewijzigd(self):
+        assert mb.current_p_int(self.PARAMS, self._rijen(3), 280.0) is self.PARAMS
+        assert mb.current_p_int(self.PARAMS, self._rijen(14), None) is self.PARAMS
+        assert mb.current_p_int(None, self._rijen(14), 280.0) is None
+
+    def test_binnen_de_grenzen_van_de_fit(self):
+        p = mb.current_p_int(self.PARAMS, self._rijen(14, warmte=4500.0), 280.0)
+        assert p["P_int"] == 0.0
 
 
 class TestBewaardNaHerstart:

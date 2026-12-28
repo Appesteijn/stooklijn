@@ -53,6 +53,7 @@ from .thermal_model_2r2c import (
     TwoStateParams,
     cooling_check,
     fit,
+    BOUNDS,
     BURN_IN_HOURS,
     MIN_BLOCK_HOURS,
     MIN_TRAIN_HOURS,
@@ -457,22 +458,76 @@ def anchors_from_rows(
     rows: list[list[float]], u: float | None, balance_point: float | None,
     days: float = 14.0,
 ) -> Anchors | None:
-    """Ankers uit de warmteverliesanalyse en het logboek van de laatste ``days``.
+    """Ankers voor de fit: U uit de warmteverliesanalyse, de totale gratis
+    warmte uit de warmtebalans van de stookdagen in het logboek.
 
-    Gratis warmte = U × (mediaan kamer − balanspunt), zoals het anker van het
-    1R1C; de gemiddelde zon over dezelfde dagen hoort erbij, want het
-    balanspunt bevat die zon al.
+    Gratis warmte = gemiddeld U × (kamer − buiten) − warmte over alle
+    stookdagen van het logboek, met de gemiddelde zon van diezelfde dagen. Zo
+    hoort het anker bij de periode waarop de fit leert. Tot na beta.42 was het
+    U × (kamer − balanspunt) met de zon van de laatste 14 kalenderdagen: de
+    totale warmte klopte (live 28-12-2026: 844 tegen 849 W uit de stookdagen),
+    maar er ging in december de zon van december af (15 W/m²) terwijl het
+    balanspunt die van het hele venster bevat (42 W/m²). P_int kwam ~300 W te
+    hoog uit. Wat het model nu verwacht, regelt ``compare`` apart
+    (``current_p_int``).
+
+    Minder dan ``MIN_DAYS`` stookdagen: U × (mediaan kamer over ``days`` −
+    balanspunt), met de zon van de laatste ``days``.
     """
-    if u is None or balance_point is None or not rows or u <= 0:
+    from .recent_gain import MIN_DAYS, heating_days
+
+    if u is None or not rows or u <= 0:
         return None
     data = np.asarray([r[:5] for r in rows], dtype=float)
-    recent = data[data[:, _TS] >= data[:, _TS].max() - days * 86400.0]
+    now = float(data[:, _TS].max())
+    span = int(np.ceil((now - float(data[:, _TS].min())) / 86400.0)) + 1
+    stook = heating_days(data, now, span, None)
+    if len(stook) >= MIN_DAYS:
+        free = float(np.mean([u * (t_in - t_out) - q for _, t_in, t_out, q, _s in stook]))
+        sun = float(np.mean([d[4] for d in stook]))
+        return Anchors(u=float(u), p_free_w=max(0.0, free), sun_mean_wm2=sun)
+    if balance_point is None:
+        return None
+    recent = data[data[:, _TS] >= now - days * 86400.0]
     if len(recent) < 288:
         return None
-    t_room = float(np.median(recent[:, _T_IN]))
+    t_room = float(np.nanmedian(recent[:, _T_IN]))
     sun = float(np.nanmean(recent[:, _Q_SOLAR]))
     return Anchors(u=float(u), p_free_w=max(0.0, float(u) * (t_room - balance_point)),
                    sun_mean_wm2=sun)
+
+
+def current_p_int(
+    params: dict | None, rows: list[list[float]], u: float | None,
+) -> dict | None:
+    """``params`` met P_int uit de laatste stookdagen, voor wie vooruitrekent.
+
+    De fit leert één P_int voor zijn hele venster (90 dagen); de gratis warmte
+    verandert over het seizoen (testhuis: november ~760 W, eind december
+    ~150 W). Vooruitkijken met de waarde van het venster gaf in december een
+    kamer die te warm uitkwam. Hier dezelfde balans als P_c van het 1R1C
+    (``recent_constant_gain``), met de g van deze fit. Nagespeeld op het
+    logboek (28-12-2026, fit op alles vóór de week, vier weken december, 12 u
+    vooruit): oud anker 0,312 K (afwijking +0,24), anker uit het venster
+    0,265 (+0,19), met P_int uit de laatste stookdagen erbij 0,205 (+0,07).
+
+    De fit zelf, de toetsen en de afkoeltoets rekenen met de geleerde P_int:
+    die hoort bij de periode waarop ze leren. Die staat in ``P_int_fit``.
+    Zonder genoeg stookdagen ongewijzigd.
+    """
+    from .recent_gain import recent_constant_gain
+
+    if not params or not rows or u is None:
+        return params
+    now = max(float(r[_TS]) for r in rows)
+    p = recent_constant_gain(rows, now, u, float(params["g"]))
+    if p is None:
+        return params
+    lo, hi = BOUNDS["P_int"]
+    out = dict(params)
+    out["P_int_fit"] = out["P_int"]
+    out["P_int"] = round(min(hi, max(lo, p)), 4)
+    return out
 
 
 def _split_segments(rows, reverse, fit_dt_hours, dt_hours, min_coverage):
@@ -526,6 +581,10 @@ def compare(
     def _r(v: float | None) -> float | None:
         return round(v, 3) if v is not None else None
 
+    def _now(params: dict) -> dict:
+        # Alleen met ankers: zonder warmteverliesanalyse is er geen U.
+        return current_p_int(params, rows, anchors.u) if anchors is not None else params
+
     def _uitkomst(validation: Validation | None, ref: float | None,
                   reason: str | None = None, **extra) -> Comparison:
         return Comparison(
@@ -538,7 +597,7 @@ def compare(
             dt_hours=dt_hours,
             data_hours=data_hours,
             required_train_hours=MIN_TRAIN_HOURS,
-            params=validation.params.to_dict() if validation and validation.params else None,
+            params=_now(validation.params.to_dict()) if validation and validation.params else None,
             fit_report=validation.report if validation else {},
             fit_dt_hours=fit_dt_hours,
             train_hours=train_hours,
@@ -610,7 +669,7 @@ def compare(
     cooling = cooling_check(p_use, hourly, dt_hours, reference=model)
     approved, why = _cooling_verdict(cooling)
     return _uitkomst(
-        validation, ref, reverse=reverse, params_use=p_use.to_dict(),
+        validation, ref, reverse=reverse, params_use=_now(p_use.to_dict()),
         cooling=cooling, approved=approved, approval_reason=why,
     )
 

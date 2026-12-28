@@ -12,7 +12,12 @@ from custom_components.quatt_stooklijn.analysis.recent_gain import (
     MIN_DAYS,
     recent_constant_gain,
 )
-from custom_components.quatt_stooklijn.analysis.thermal_model import OnlineRCModel
+from custom_components.quatt_stooklijn.analysis.thermal_model import (
+    P_C_HOLD_DAYS,
+    P_C_SOURCE_HELD,
+    P_C_SOURCE_RECENT,
+    OnlineRCModel,
+)
 from custom_components.quatt_stooklijn.highres_log import HighResLog
 
 NOW = 1_798_000_000.0
@@ -95,16 +100,79 @@ def test_sensor_neemt_de_laatste_stookdagen():
     assert terug.params["constant_gain_source"] == "laatste stookdagen"
 
 
-@pytest.mark.parametrize("rows", [
-    _rows(3, now=time.time()),
-    _rows(14, heat=600.0, t_out=-5.0, now=time.time()),   # 6.300 W: ketel telt niet mee
+@pytest.mark.parametrize("rows, verwacht", [
+    (_rows(3, now=time.time()), U * 3.0),
+    # 6.300 W: ketel telt niet mee. De zon gaat er niet af (naspeling 28-12).
+    (_rows(14, heat=600.0, t_out=-5.0, now=time.time()), U * 3.0),
 ])
-def test_sensor_valt_terug_op_de_warmteverliesanalyse(rows):
+def test_sensor_valt_terug_op_de_warmteverliesanalyse(rows, verwacht):
     s = _sensor(rows)
     s._refresh_u_prior()
     p = s._thermal_store.model.params
-    assert p["constant_gain_w"] == pytest.approx(U * 3.0)
+    assert p["constant_gain_w"] == pytest.approx(verwacht, abs=1)
     assert p["constant_gain_source"] == "warmteverliesanalyse"
+
+
+class TestVasthouden:
+    """Analyse 28-12-2026, §1c: niet terugspringen zodra de stookdagen opraken."""
+
+    def _na(self, s, dagen_later: float):
+        nu = time.time() + dagen_later * 86400
+        s._highres_store.log = HighResLog.from_dict(
+            {"samples": [r + [None] for r in _rows(3, now=nu)]})
+        with pytest.MonkeyPatch.context() as mp:
+            from custom_components.quatt_stooklijn import sensor as sensor_mod
+            mp.setattr(sensor_mod.dt_util, "utcnow",
+                       lambda: datetime.fromtimestamp(nu, timezone.utc))
+            s._refresh_u_prior()
+        return s._thermal_store.model.params
+
+    def test_houdt_de_laatste_waarde_vast(self):
+        s = _sensor(_rows(14, now=time.time()))
+        s._refresh_u_prior()
+        p = self._na(s, 5)
+        assert p["constant_gain_w"] == pytest.approx(300, abs=1)
+        assert p["constant_gain_source"] == P_C_SOURCE_HELD
+        # Ook een tweede uur, en na een herstart.
+        s._thermal_store.model = OnlineRCModel.from_dict(s._thermal_store.model.to_dict())
+        p = self._na(s, 6)
+        assert p["constant_gain_source"] == P_C_SOURCE_HELD
+
+    def test_na_een_maand_de_warmteverliesanalyse(self):
+        s = _sensor(_rows(14, now=time.time()))
+        s._refresh_u_prior()
+        p = self._na(s, P_C_HOLD_DAYS + 1)
+        assert p["constant_gain_w"] == pytest.approx(U * 3.0)
+        assert p["constant_gain_source"] == "warmteverliesanalyse"
+
+    def test_nooit_een_waarde_dan_meteen_de_analyse(self):
+        s = _sensor(_rows(3, now=time.time()))
+        assert not s._thermal_store.model.hold_recent_p_c(time.time())
+        s._refresh_u_prior()
+        assert s._thermal_store.model.params["constant_gain_source"] == "warmteverliesanalyse"
+
+    def test_opslag_van_beta42_krijgt_het_moment_van_de_laatste_update(self):
+        m = OnlineRCModel()
+        m.set_p_c_anchor(300.0, P_C_SOURCE_RECENT)
+        m._prev_timestamp = datetime.fromtimestamp(NOW, timezone.utc)
+        data = m.to_dict()
+        del data["p_c_recent_at"]
+        terug = OnlineRCModel.from_dict(data)
+        assert terug.hold_recent_p_c(NOW + 86400)
+        assert not OnlineRCModel.from_dict(data).hold_recent_p_c(
+            NOW + (P_C_HOLD_DAYS + 1) * 86400)
+
+    def test_bronwissel_staat_in_het_log(self, caplog):
+        import logging
+
+        m = OnlineRCModel()
+        m.set_p_c_anchor(300.0, P_C_SOURCE_RECENT, at=NOW)
+        with caplog.at_level(logging.INFO):
+            m.set_p_c_anchor(840.0)
+            m.set_p_c_anchor(840.0)
+        regels = [r.getMessage() for r in caplog.records if "bron van P_c" in r.getMessage()]
+        assert regels == ["RC model: bron van P_c laatste stookdagen → warmteverliesanalyse "
+                          "(300 → 840 W)"]
 
 
 def test_minder_warmtewinst_in_de_winter_maakt_het_huis_niet_zwaarder():

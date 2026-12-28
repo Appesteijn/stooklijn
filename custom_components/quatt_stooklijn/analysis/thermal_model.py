@@ -75,6 +75,16 @@ P_C_COV_SCALE_W = 1000.0
 # Waar een vastgezet P_c vandaan komt (attribuut model_constant_gain_source).
 P_C_SOURCE_BATCH = "warmteverliesanalyse"
 P_C_SOURCE_RECENT = "laatste stookdagen"
+#: De laatste waarde uit de stookdagen, vastgehouden omdat er even te weinig
+#: stookdagen zijn (zie ``hold_recent_p_c``).
+P_C_SOURCE_HELD = "laatste stookdagen, vastgehouden"
+#: Zo lang blijft een P_c uit de stookdagen staan als er geen nieuwe komt.
+#: Analyse 28-12-2026: in het tussenseizoen schommelt het aantal stookdagen
+#: rond de grens van 7 in 21 dagen, en de seizoenswaarde ligt dan ~1,3 kW
+#: (mediaan) anders. Nagebootst (sep–jun): vasthouden gaf 12u-fout mei/juni
+#: 0,10/0,09 K, terugspringen 0,30/1,03 K. Een maand: een meiwaarde hoort in
+#: september niet meer, dan geldt de warmteverliesanalyse weer.
+P_C_HOLD_DAYS = 30
 
 # Minimum delta-T between indoor/outdoor to include a sample (avoids
 # numerical issues when the temperature difference is too small)
@@ -314,6 +324,8 @@ class OnlineRCModel:
         # P_c niet zelf; zie set_p_c_anchor.
         self._p_c_anchor: float | None = None
         self._p_c_source: str = P_C_SOURCE_BATCH
+        # Wanneer (epoch, s) P_c voor het laatst uit de stookdagen kwam.
+        self._p_c_recent_at: float | None = None
         self._rls = RLSEstimator(n_params=N_PARAMS)
         # Initialise with reasonable defaults
         self._rls.initialise_from_physics(DEFAULT_U, DEFAULT_C, DEFAULT_G_SOLAR)
@@ -373,7 +385,8 @@ class OnlineRCModel:
         return True
 
     def set_p_c_anchor(
-        self, p_c: float | None, source: str = P_C_SOURCE_BATCH
+        self, p_c: float | None, source: str = P_C_SOURCE_BATCH,
+        at: float | None = None,
     ) -> None:
         """Zet de constante warmtewinst vast op een waarde van buiten het model:
         de laatste stookdagen (``recent_gain``) of de warmteverliesanalyse.
@@ -393,6 +406,10 @@ class OnlineRCModel:
 
         Bij het aanzetten wordt θ₄ nul en verliest hij zijn kruiscovarianties;
         bij uitzetten neemt θ₄ de laatste ankerwaarde over en leert weer vrij.
+
+        ``at`` (epoch, s) hoort bij ``P_C_SOURCE_RECENT``: vanaf dan mag de
+        waarde ``P_C_HOLD_DAYS`` vastgehouden worden. Een bronwissel komt in
+        het log, met de sprong erbij.
         """
         if p_c is not None and not P_C_MIN <= p_c <= P_C_MAX:
             _LOGGER.warning(
@@ -411,8 +428,33 @@ class OnlineRCModel:
             _LOGGER.info("RC model: P_c vastgezet op %.0f W (%s)", p_c, source)
         elif p_c is None and was is not None:
             rls.theta[_P_C] = was * rls.theta[2]
+        elif p_c is not None and source != getattr(self, "_p_c_source", None):
+            _LOGGER.info(
+                "RC model: bron van P_c %s → %s (%.0f → %.0f W)",
+                getattr(self, "_p_c_source", None), source, was, p_c,
+            )
         self._p_c_anchor = float(p_c) if p_c is not None else None
         self._p_c_source = source
+        if source == P_C_SOURCE_RECENT and p_c is not None and at is not None:
+            self._p_c_recent_at = float(at)
+
+    def hold_recent_p_c(self, now_ts: float) -> bool:
+        """Houd de laatste P_c uit de stookdagen vast, of False als dat niet kan.
+
+        Kan alleen als het anker nu uit de stookdagen komt (of al vastgehouden
+        wordt) en die waarde niet ouder is dan ``P_C_HOLD_DAYS``.
+        """
+        anchor = getattr(self, "_p_c_anchor", None)
+        at = getattr(self, "_p_c_recent_at", None)
+        if (
+            anchor is None
+            or at is None
+            or getattr(self, "_p_c_source", None) not in (P_C_SOURCE_RECENT, P_C_SOURCE_HELD)
+            or now_ts - at > P_C_HOLD_DAYS * 86400.0
+        ):
+            return False
+        self.set_p_c_anchor(anchor, P_C_SOURCE_HELD)
+        return True
 
     def _constant_gain_term(self, theta: np.ndarray) -> float:
         """Bijdrage van P_c aan dT/dt (K/u): θ₃·anker, of θ₄ als hij vrij leert."""
@@ -726,6 +768,7 @@ class OnlineRCModel:
             "p_c_seeded": self._p_c_seeded,
             "p_c_anchor": getattr(self, "_p_c_anchor", None),
             "p_c_source": getattr(self, "_p_c_source", P_C_SOURCE_BATCH),
+            "p_c_recent_at": getattr(self, "_p_c_recent_at", None),
             "prev_t_indoor": self._prev_t_indoor,
             "prev_t_outdoor": self._prev_t_outdoor,
             "prev_q_hp": self._prev_q_hp,
@@ -759,6 +802,12 @@ class OnlineRCModel:
         model._prev_timestamp = (
             datetime.fromisoformat(ts) if ts else None
         )
+        recent_at = data.get("p_c_recent_at")
+        if recent_at is None and model._p_c_source == P_C_SOURCE_RECENT and model._prev_timestamp:
+            # Opgeslagen door beta.42: het anker uit de stookdagen werd elk uur
+            # vóór de update gezet, dus de laatste update is een goede schatting.
+            recent_at = model._prev_timestamp.timestamp()
+        model._p_c_recent_at = float(recent_at) if recent_at is not None else None
         return model
 
 

@@ -92,6 +92,18 @@ C staan en komt P_c zelf op ~1.050 W. Ook 's nachts, dus het is geen zon.
   en half terugtrekken naar de seizoenswaarde (december 0,29 K).
   C kruipt nog steeds omhoog: de kamer is te vlak om hem te meten. In december
   wint "niets doen" (0,17 K) ook nu nog van het 1R1C.
+- **Geen nieuwe waarde uit de stookdagen: de laatste vasthouden**, hoogstens
+  `P_C_HOLD_DAYS` (30) dagen (`OnlineRCModel.hold_recent_p_c`, bron
+  `laatste stookdagen, vastgehouden`). Analyse 28-12-2026: in het tussenseizoen
+  schommelt het aantal stookdagen rond de grens van 7, en de seizoenswaarde
+  ligt dan ~1,3 kW anders; nagebootst (sep–jun) gaf terugspringen een 12u-fout
+  van 0,30/1,03 K in mei/juni, vasthouden 0,10/0,09. Op het logboek
+  (15-10 t/m 28-12) gelijk aan beta.42. Een bronwissel komt in het log.
+- **De terugval trekt de zon níét af.** De analyse van 28-12 vermoedde dat de
+  seizoenswaarde de zon dubbel telt (het balanspunt bevat hem, het 1R1C telt
+  hem apart), zoals bij het 2R2C. Op het logboek (15-10 t/m 28-12, start C
+  12.000) was "min g × zon van de stookdagen" slechter: 12u-fout okt/nov/dec
+  0,85/0,49/0,34 tegen 0,68/0,40/0,32 K, en in december 37 % online tegen 85 %.
 - **Terugval: P_c vast op de warmteverliesanalyse** (sinds v0.10.7-beta.2):
   P_c = U × (mediaan kamer 14 d − balanspunt), bijgewerkt bij elke analyse,
   net als het U-anker. Vrij geleerd (θ₄ = P_c/C) groeide P_c in watt mee met
@@ -233,9 +245,23 @@ allemaal september en oktober): gemeten −0,25 K; 1R1C fout −0,04, vrij 2R2C
 (spreiding 0,13 tegen 0,20 bij het 1R1C).
 
 - **U vast op de warmteverliesanalyse** kost niets (12 u: 0,262 tegen 0,266 K).
-- **De totale gratis warmte vast**, niet P_int alleen: P_int = U·(kamer −
-  balanspunt) − g·(gemiddelde zon). Het balanspunt bevat de gemiddelde zon al;
-  P_int als constante vastzetten telt die dubbel en kostte 7–16 %.
+- **De totale gratis warmte vast**, niet P_int alleen: P_int = gratis − g·zon.
+  P_int als constante vastzetten telt de zon dubbel en kostte 7–16 %.
+  **Gratis warmte en zon komen uit de stookdagen van het fitvenster zelf**
+  (`anchors_from_rows`, U × (kamer − buiten) − warmte), niet uit het balanspunt
+  met de zon van de laatste 14 dagen. Dat laatste trok in december de
+  decemberzon (15 W/m²) af van een balanspunt dat de zon van het hele venster
+  bevat (42 W/m²): live 28-12-2026 P_int 682 W, 12 u vooruit +0,155 K te warm.
+- **Vooruitrekenen met P_int uit de laatste stookdagen** (`current_p_int`, in
+  `params` en `params_use`; de geleerde waarde in `P_int_fit`). De fit, de
+  toetsen en de afkoeltoets houden de geleerde P_int: die hoort bij hun
+  periode. Nagespeeld op het logboek (28-12-2026; fit op alles vóór de week,
+  vier weken december, 12 u vooruit, RMSE / afwijking): oud 0,312 / +0,24 K;
+  anker uit het venster 0,265 / +0,19; plus P_int uit de stookdagen 0,205 /
+  +0,07. Ook het fitanker uit de laatste 14 stookdagen voorspelde zo goed
+  (0,198), maar duwde P_int in de fit op zijn ondergrens 0 en g naar 15,9: dan
+  dwingt het anker niets meer af. Hele logboek: weggehouden 0,213 → 0,203 K,
+  omgedraaid 0,186 → 0,172 (poort nog dicht).
 - **Stookloze vensters wegen extra** (`COOLING_WEIGHT` 0,5).
 - **Goedkeuring voor gebruik** (`Comparison.approved`) vraagt de gewone toets,
   de toets met de weken omgedraaid, een fit op het hele logboek, en een
