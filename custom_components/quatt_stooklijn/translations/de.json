@@ -461,6 +461,21 @@
       "title": "Quatt-Warmteanalyse-Dashboard konnte nicht erstellt werden",
       "description": "Die Integration konnte ihr Dashboard in dieser Home-Assistant-Version nicht automatisch erstellen.\n\nErstelle es selbst: **Einstellungen → Dashboards → Dashboard hinzufügen**, wähle **Neues Dashboard von Grund auf** und setze die URL auf `{url_path}` (der Titel ist frei wählbar). Lass es leer. Beim nächsten Neustart oder beim Neuladen der Integration wird das Dashboard gefüllt und danach aktuell gehalten."
     },
+    "ch_max_water_legacy_source": {
+      "title": "Max. Vorlauftemperatur steuert noch nach der alten Voreinstellung",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Max. Vorlauftemperatur steuert noch nach der alten Voreinstellung",
+            "description": "Die Nachführung der max. Vorlauftemperatur dieser Integration steuert nach **Außentemperatur**. Das war die Voreinstellung bis v0.10.7-beta.9; ältere Installationen sind beim Update dabei geblieben, damit sich der Regler nicht unbemerkt anders verhält.\n\nMit **Außentemperatur + Raum** folgt die Obergrenze auch dem Raum: Sie gibt nach, wenn der Raum zurückbleibt, holt eine Nachtabsenkung auf und gleicht ein dauerhaftes Defizit aus. Das ist jetzt die Voreinstellung.\n\nHast du **Außentemperatur** bewusst gewählt? Dann behalte sie; dieser Hinweis kommt nicht wieder.",
+            "menu_options": {
+              "switch": "Zu Außentemperatur + Raum wechseln",
+              "keep": "Außentemperatur behalten und nicht mehr fragen"
+            }
+          }
+        }
+      }
+    },
     "supply_sensor_offset": {
       "title": "Vorlauftemperatursensor weicht ab",
       "description": "Die Vorlauftemperatur ({supply_entity}) liegt {offset} K neben dem Wasserausgang der Wärmepumpe ({reference_entity}), gemessen über {hours} Stunden stabilen Heizbetriebs. Zwischen diesen beiden Punkten ändert sich die Wassertemperatur kaum, der Sensor weicht also ab. Die Vorlaufempfehlung und die Fehlersensoren erscheinen dadurch um denselben Betrag verschoben.\n\nNutzt du OpenQuatt? Führe die Kalibrierung der Wassersensoren aus und prüfe **Water Supply Temperature Calibration Status**. Ohne OpenQuatt: prüfe die Montage des Vorlaufsensors.\n\nDiese Meldung verschwindet von selbst, sobald die Abweichung unter {clear} K liegt."

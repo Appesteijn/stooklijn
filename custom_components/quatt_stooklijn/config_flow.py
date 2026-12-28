@@ -17,6 +17,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_CH_MAX_WATER_LEGACY_ACK,
     CONF_BOILER_EFFICIENCY,
     CONF_BOILER_HEAT_ENTITY,
     CONF_CONTROL_SETPOINT_ENTITY,
@@ -602,6 +603,10 @@ class QuattStooklijnOptionsFlow(config_entries.OptionsFlow):
                 for key in (CONF_HEAT_ENERGY_ENTITY, CONF_ELECTRIC_ENERGY_ENTITY):
                     result[key] = result.get(key) or ""
                 result[CONF_PERFORMANCE_BASELINE_DATE] = baseline
+                # Staat niet in het formulier: zonder dit kwam de melding over
+                # de oude bron na elke keer opslaan terug (repairs).
+                if self._config_entry.options.get(CONF_CH_MAX_WATER_LEGACY_ACK):
+                    result[CONF_CH_MAX_WATER_LEGACY_ACK] = True
                 for key in (CONF_GAS_START_DATE, CONF_GAS_END_DATE):
                     if key in result:
                         result[key] = str(result[key] or "").strip()

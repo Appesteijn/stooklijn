@@ -457,6 +457,11 @@ CONF_CH_MAX_WATER_BOILER_ASSIST_K = "ch_max_water_boiler_assist_k"
 # __init__._async_pin_ch_max_water_source).
 DEFAULT_CH_MAX_WATER_SOURCE = "mpc"
 LEGACY_CH_MAX_WATER_SOURCE = "stooklijn"
+# Die vastzetting was stil en voorgoed: zo'n installatie mist de kamerterm, de
+# inhaalterm en BalanceBias zonder het te weten (analyse 08-12-2026, §2). Een
+# reparatiemelding vraagt het één keer; "houden" bewaart deze vlag.
+CONF_CH_MAX_WATER_LEGACY_ACK = "ch_max_water_legacy_source_ack"
+ISSUE_CH_MAX_WATER_LEGACY = "ch_max_water_legacy_source"
 DEFAULT_CH_MAX_WATER_HYSTERESIS = 1.0       # °C
 DEFAULT_CH_MAX_WATER_INTERVAL = 30          # minuten
 # Ruimte tussen advies en plafond. Het advies is de aanvoer die het huis nodig

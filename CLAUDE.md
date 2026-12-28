@@ -441,6 +441,40 @@ tekort (nachtverlaging inhalen). Wat de lijn als capaciteit mag zeggen staat in
   `async_refresh` zet `last_update_success` op False, en dan is ook het
   MPC-advies onbeschikbaar.
 
+## De warmteverliesanalyse leert ook van dagen tegen ons eigen plafond
+
+Vermoeden (analyse 08-12-2026, §1): op een dag waarop ons max-water-plafond de
+pomp afknijpt, ligt de geleverde warmte onder de vraag, trekt de dag de lijn
+omlaag, en wordt het plafond nog lager. Gemeten op de diagnose-exports
+(28-12-2026, 66 dagen van 4 installaties met CiC-sturing; afwijking van de
+dag tegen U × graaddagen uit het sturingseffect, mediaan):
+
+| max-water aan, tijd tegen het plafond | dagen | afwijking | kamer |
+|---|---|---|---|
+| < 10 % | 13 | −3,8 % | −0,08 K |
+| 10–30 % | 19 | +6,2 % | −0,06 K |
+| ≥ 30 % | 14 | +12,5 % | −0,13 K |
+
+Begrensde dagen liggen **boven** de lijn: het plafond grijpt in op dagen met
+veel vraag (inhalen na een koude nacht). Ze weglaten trekt de lijn verder
+omlaag. Daarom geen filter in `calculate_heat_loss`. Wie dit opnieuw wil
+toetsen: `tegen_max_aanvoer_pct` en `graaddagen` staan per dag in de
+attributen van het sturingseffect, dus in elke diagnose-export.
+
+## De oude standaardbron van max-water wordt gemeld, niet stil omgezet
+
+`_async_pin_ch_max_water_source` zet een installatie van vóór beta.9 met
+max-water aan en zonder opgeslagen bron vast op *Buitentemperatuur*, zodat de
+knop na de update niet ongemerkt anders stuurt. Dat bleef stil en voorgoed:
+zo'n installatie mist de kamerterm, de inhaalterm en `BalanceBias` (analyse
+08-12-2026, §2). Daarom een melding onder Reparaties
+(`_async_check_legacy_source`, `repairs.LegacySourceRepairFlow`) zolang
+max-water aan staat op *Buitentemperatuur*: overstappen of houden. Of de bron
+vastgezet of bewust gekozen is, valt niet meer te zien; "houden" bewaart
+`ch_max_water_legacy_source_ack`, en de optiestroom geeft die vlag door (hij
+staat niet in het formulier). Niet automatisch omzetten: dat is precies wat de
+vastzetting moest voorkomen.
+
 ## Een blijvend tekort werkt het I-deel weg (`BalanceBias`)
 
 De inhaalterm is een P-regelaar (10·U per K). Zit het warmteverlies te laag

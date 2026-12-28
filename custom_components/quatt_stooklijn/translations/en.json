@@ -461,6 +461,21 @@
       "title": "Quatt Warmteanalyse dashboard could not be created",
       "description": "The integration could not create its dashboard automatically on this version of Home Assistant.\n\nCreate it yourself: go to **Settings → Dashboards → Add dashboard**, choose **New dashboard from scratch**, and set the URL to `{url_path}` (the title is up to you). Leave it empty. On the next restart, or when you reload the integration, it fills the dashboard and keeps it up to date from then on."
     },
+    "ch_max_water_legacy_source": {
+      "title": "Max. supply temperature still steers on the old default",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Max. supply temperature still steers on the old default",
+            "description": "The max. supply temperature control of this integration steers on **Outdoor temperature**. That was the default until v0.10.7-beta.9; installations from before then were kept on it at the update so the knob would not change behaviour unnoticed.\n\nWith **Outdoor temperature + room** the ceiling also follows the room: it lets go when the room falls behind, catches up after a night setback, and learns a lasting shortfall away. That is the default now.\n\nDid you choose **Outdoor temperature** on purpose? Then keep it; this notice will not come back.",
+            "menu_options": {
+              "switch": "Switch to Outdoor temperature + room",
+              "keep": "Keep Outdoor temperature and stop asking"
+            }
+          }
+        }
+      }
+    },
     "supply_sensor_offset": {
       "title": "Supply temperature sensor is off",
       "description": "The supply temperature ({supply_entity}) reads {offset} K compared with the water outlet of the heat pump ({reference_entity}), measured over {hours} hours of steady heating. Between those two points the water temperature hardly changes, so the sensor is off. The supply advice and the error sensors appear shifted by the same amount.\n\nUsing OpenQuatt? Run the water sensor calibration and check **Water Supply Temperature Calibration Status**. Without OpenQuatt, check how the supply sensor is mounted.\n\nThis notice disappears on its own once the difference drops below {clear} K."

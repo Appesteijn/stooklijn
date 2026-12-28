@@ -461,6 +461,21 @@
       "title": "Quatt Warmteanalyse-dashboard kon niet worden aangemaakt",
       "description": "De integratie kon het dashboard op deze versie van Home Assistant niet zelf aanmaken.\n\nMaak het zelf aan: ga naar **Instellingen → Dashboards → Dashboard toevoegen**, kies **Nieuw dashboard vanaf nul** en zet de URL op `{url_path}` (de titel mag je zelf kiezen). Laat het leeg. Bij de volgende herstart, of als je de integratie herlaadt, vult de integratie het dashboard en houdt het daarna zelf bij."
     },
+    "ch_max_water_legacy_source": {
+      "title": "Max. aanvoertemperatuur stuurt nog op de oude standaard",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Max. aanvoertemperatuur stuurt nog op de oude standaard",
+            "description": "De bijsturing van de max. aanvoertemperatuur van deze integratie stuurt op **Buitentemperatuur**. Dat was de standaard tot v0.10.7-beta.9; installaties van daarvoor zijn er bij de update op gebleven, zodat de knop niet ongemerkt anders ging sturen.\n\nMet **Buitentemperatuur + kamer** volgt het plafond ook de kamer: het laat los als de kamer achterblijft, haalt een nachtverlaging in en werkt een blijvend tekort weg. Dat is nu de standaard.\n\nHeb je bewust voor **Buitentemperatuur** gekozen? Houd het dan; deze melding komt niet terug.",
+            "menu_options": {
+              "switch": "Overstappen op Buitentemperatuur + kamer",
+              "keep": "Buitentemperatuur houden en niet meer vragen"
+            }
+          }
+        }
+      }
+    },
     "supply_sensor_offset": {
       "title": "Aanvoertemperatuursensor wijkt af",
       "description": "De aanvoertemperatuur ({supply_entity}) ligt {offset} K naast de wateruitgang van de warmtepomp ({reference_entity}), gemeten over {hours} uur stabiel stoken. Tussen die twee punten verandert de watertemperatuur nauwelijks, dus de sensor wijkt af. Het aanvoeradvies en de foutsensoren lijken daardoor even ver verschoven.\n\nGebruik je OpenQuatt? Voer de kalibratie van de watersensoren uit en kijk bij **Water Supply Temperature Calibration Status**. Zonder OpenQuatt: controleer hoe de aanvoersensor gemonteerd is.\n\nDeze melding verdwijnt vanzelf zodra het verschil onder {clear} K komt."

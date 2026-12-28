@@ -20,6 +20,8 @@ from .const import (
     ANALYSIS_DAILY_MINUTE,
     CH_MAX_WATER_RESTORE_INTERVAL,
     CONF_CH_MAX_WATER_ENABLED,
+    CONF_CH_MAX_WATER_LEGACY_ACK,
+    ISSUE_CH_MAX_WATER_LEGACY,
     CONF_CH_MAX_WATER_ENTITY,
     CONF_CH_MAX_WATER_SOURCE,
     CONF_CH_MAX_WATER_HYSTERESIS,
@@ -69,6 +71,38 @@ def _async_pin_ch_max_water_source(hass: HomeAssistant, entry: ConfigEntry) -> N
         "Max. aanvoertemperatuur: bron vastgezet op '%s' (de standaard is veranderd)",
         LEGACY_CH_MAX_WATER_SOURCE,
     )
+
+
+@callback
+def _async_check_legacy_source(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Meld het als max. aanvoertemperatuur nog op *Buitentemperatuur* stuurt.
+
+    Dat is de oude standaard, waar ``_async_pin_ch_max_water_source`` een
+    installatie van vóór beta.9 stil op vastzette. Of de gebruiker hem bewust
+    koos is niet meer te zien; de melding vraagt het één keer (``repairs``).
+    Weg zodra de bron anders is, de knop uit staat, of "houden" gekozen is.
+    """
+    from homeassistant.helpers import issue_registry as ir
+
+    merged = {**entry.data, **entry.options}
+    issue_id = f"{ISSUE_CH_MAX_WATER_LEGACY}_{entry.entry_id}"
+    if (
+        merged.get(CONF_CH_MAX_WATER_ENABLED, False)
+        and merged.get(CONF_CH_MAX_WATER_SOURCE, DEFAULT_CH_MAX_WATER_SOURCE)
+        == LEGACY_CH_MAX_WATER_SOURCE
+        and not merged.get(CONF_CH_MAX_WATER_LEGACY_ACK, False)
+    ):
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_CH_MAX_WATER_LEGACY,
+            data={"entry_id": entry.entry_id},
+        )
+    else:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 async def _async_migrate_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -220,6 +254,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
 
     _async_pin_ch_max_water_source(hass, entry)
+    _async_check_legacy_source(hass, entry)
     merged_config = {**entry.data, **entry.options}
     coordinator = QuattStooklijnCoordinator(hass, merged_config)
     hass.data[DOMAIN][entry.entry_id] = coordinator

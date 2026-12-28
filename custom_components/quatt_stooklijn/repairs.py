@@ -1,4 +1,4 @@
-"""Reparatiestroom voor het dashboard.
+"""Reparatiestromen: het dashboard, en de oude bron van max. aanvoertemperatuur.
 
 Wordt aangesproken wanneer er een nieuwe versie van het meegeleverde dashboard
 is, maar het dashboard van de gebruiker afwijkt van wat wij er zelf op gezet
@@ -21,6 +21,12 @@ from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 
+from .const import (
+    CONF_CH_MAX_WATER_LEGACY_ACK,
+    CONF_CH_MAX_WATER_SOURCE,
+    DEFAULT_CH_MAX_WATER_SOURCE,
+    ISSUE_CH_MAX_WATER_LEGACY,
+)
 from .dashboard import DashboardManager
 
 
@@ -47,10 +53,51 @@ class DashboardUpdateRepairFlow(RepairsFlow):
         return self.async_create_entry(data={})
 
 
+class LegacySourceRepairFlow(RepairsFlow):
+    """Max. aanvoertemperatuur op *Buitentemperatuur*: overstappen of houden.
+
+    Ook een menu, om dezelfde reden als hierboven: "houden" moet een echte
+    keuze zijn die de melding afsluit, geen wegklikken dat bij de volgende
+    herstart terugkomt. Beide keuzes wijzigen de opties, en dan laadt de
+    integratie opnieuw.
+    """
+
+    def __init__(self, entry_id: str | None) -> None:
+        self._entry_id = entry_id
+
+    async def async_step_init(
+        self, user_input: dict[str, str] | None = None
+    ) -> FlowResult:
+        return self.async_show_menu(menu_options=["switch", "keep"])
+
+    def _set(self, key: str, value: Any) -> None:
+        entry = self.hass.config_entries.async_get_entry(self._entry_id or "")
+        if entry is not None:
+            self.hass.config_entries.async_update_entry(
+                entry, options={**entry.options, key: value}
+            )
+
+    async def async_step_switch(
+        self, user_input: dict[str, str] | None = None
+    ) -> FlowResult:
+        """Naar de huidige standaard, *Buitentemperatuur + kamer*."""
+        self._set(CONF_CH_MAX_WATER_SOURCE, DEFAULT_CH_MAX_WATER_SOURCE)
+        return self.async_create_entry(data={})
+
+    async def async_step_keep(
+        self, user_input: dict[str, str] | None = None
+    ) -> FlowResult:
+        """Bewust *Buitentemperatuur* houden; niet opnieuw vragen."""
+        self._set(CONF_CH_MAX_WATER_LEGACY_ACK, True)
+        return self.async_create_entry(data={})
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
     data: dict[str, Any] | None,
 ) -> RepairsFlow:
     """Bouw de reparatiestroom voor een melding van deze integratie."""
+    if issue_id.startswith(ISSUE_CH_MAX_WATER_LEGACY):
+        return LegacySourceRepairFlow((data or {}).get("entry_id"))
     return DashboardUpdateRepairFlow()
