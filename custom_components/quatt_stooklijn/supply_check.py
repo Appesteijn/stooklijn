@@ -34,6 +34,16 @@ Een monster telt daarom pas als de compressortoestand en het stoken minstens
 (die zit tussen de units en de aanvoersensor). Het oordeel valt op de mediaan
 van minstens ``MIN_SAMPLES`` monsters: één verdwaalde meting verandert niets.
 
+**Een stilgevallen referentie.** Sinds OpenQuatt v0.68 (28-12-2026) krijgt de
+CiC geen data meer. De Quatt-integratie blijft dan "loaded" en blijft de laatste
+waarde melden, alleen verandert die nooit meer. Tegen zo'n bevroren hp2-uit
+(27,0 °C) mat de controle een dag later +4,5 K, terwijl de PT1000 0,1 K naast
+OpenQuatt's eigen hp2-uit lag. Twee maatregelen daartegen. Een referentie uit
+dezelfde bron als de aanvoersensor gaat voor: dezelfde node, dezelfde
+tijdbasis. En een referentie die tijdens stabiel stoken langer dan
+``STALE_REFERENCE_S`` niet veranderd is, telt als stilgevallen: de monsters
+sinds de laatste wijziging gaan eruit en er komen geen nieuwe bij.
+
 **Bewust geen correctie in wat stuurt.** De integratie past de aanvoer niet
 aan waar ze rekent of schrijft. Een regelaar toetst het plafond dat we
 schrijven aan zijn eigen aanvoersensor; als wij met een gecorrigeerde waarde
@@ -70,6 +80,7 @@ from .discovery import (
     ROLE_HP2_WATER_OUT,
     ROLE_SUPPLY_TEMP,
     ROLE_TOTAL_POWER,
+    async_discover_openquatt_entities,
     async_resolve_candidates,
 )
 from .helpers import get_float_state
@@ -117,6 +128,10 @@ STEP_RECENT = 24
 STEP_K = 0.3
 #: Een gat tussen twee tikken groter dan dit zet de stabiliteitsklok terug.
 MAX_GAP_S = 3 * 60
+#: Een uitgangstemperatuur die tijdens stoken zo lang op dezelfde waarde blijft
+#: staan, komt niet meer van de unit. Live wisselt hij bij stabiel stoken in
+#: 0,1 K-stappen binnen minuten; twee uur laat ruim marge.
+STALE_REFERENCE_S = 2 * 3600
 
 
 @dataclass(frozen=True)
@@ -130,6 +145,8 @@ class Reading:
     boiler_w: float | None
     #: Per unit of de compressor draait; None als geen enkele frequentie bekend is.
     running: tuple[bool, ...] | None
+    #: Seconden sinds de referentie voor het laatst van waarde veranderde.
+    reference_age_s: float | None = None
 
 
 class OffsetTracker:
@@ -171,6 +188,18 @@ class OffsetTracker:
             self._signature_since = ts
 
         if (
+            heating
+            and r.reference_age_s is not None
+            and r.reference_age_s > STALE_REFERENCE_S
+            and ts - self._heating_since >= STABLE_S
+        ):
+            # Stoken zonder dat de uitgang beweegt: de referentie is stilgevallen.
+            # Wat sinds zijn laatste wijziging verzameld is, is tegen een
+            # bevroren getal gemeten.
+            self.drop_since(ts - r.reference_age_s)
+            return False
+
+        if (
             not heating
             or r.supply is None
             or r.reference is None
@@ -201,6 +230,16 @@ class OffsetTracker:
             kept = list(self.samples)[-STEP_RECENT:]
             self.samples.clear()
             self.samples.extend(kept)
+
+    def drop_since(self, since: float) -> bool:
+        """Gooi de monsters vanaf ``since`` weg. True als er iets wegging."""
+        kept = [s for s in self.samples if s[0] < since]
+        if len(kept) == len(self.samples):
+            return False
+        self.samples.clear()
+        self.samples.extend(kept)
+        self._last_sample = kept[-1][0] if kept else None
+        return True
 
     def median_all(self) -> float:
         return median(v for _, v in self.samples)
@@ -271,20 +310,39 @@ class SupplySensorCheck:
             config=self._config, conf_key=ROLE_CONF_KEYS.get(role),
         )
 
-    def _reference_entity(self) -> str | None:
-        """Uitgang van de laatste unit in de serie: hp2 als die meet, anders hp1."""
+    def _reference_entity(self, supply_entity: str | None) -> str | None:
+        """Uitgang van de laatste unit in de serie: hp2 als die meet, anders hp1.
+
+        Komt de aanvoer van OpenQuatt, dan gaat OpenQuatt's eigen uitgang voor:
+        zelfde node, zelfde tijdbasis, en de CiC krijgt sinds OpenQuatt v0.68
+        geen data meer (de Quatt-entities blijven dan op hun laatste waarde).
+        """
+        openquatt = async_discover_openquatt_entities(self._hass)
+        same_source = bool(supply_entity) and supply_entity in openquatt.values()
         for role in (ROLE_HP2_WATER_OUT, ROLE_HP1_WATER_OUT):
-            for entity_id in async_resolve_candidates(self._hass, None, role):
+            candidates = async_resolve_candidates(
+                self._hass, None, role, openquatt=openquatt,
+            )
+            if same_source and openquatt.get(role) in candidates:
+                candidates.remove(openquatt[role])
+                candidates.insert(0, openquatt[role])
+            for entity_id in candidates:
                 if is_usable(self._hass, entity_id):
                     return entity_id
         return None
+
+    def _age_s(self, entity_id: str | None) -> float | None:
+        state = self._hass.states.get(entity_id) if entity_id else None
+        if state is None:
+            return None
+        return (dt_util.utcnow() - state.last_changed).total_seconds()
 
     def _float(self, entity_id: str | None) -> float | None:
         return get_float_state(self._hass, entity_id) if entity_id else None
 
     def read(self) -> tuple[Reading, str | None, str | None]:
         supply_entity = self._role(ROLE_SUPPLY_TEMP)
-        reference_entity = self._reference_entity()
+        reference_entity = self._reference_entity(supply_entity)
         freqs = [
             self._float(self._role(role))
             for role in (ROLE_COMPRESSOR, ROLE_COMPRESSOR_2)
@@ -297,6 +355,7 @@ class SupplySensorCheck:
             heat_w=self._float(self._role(ROLE_TOTAL_POWER)),
             boiler_w=self._float(self._role(ROLE_BOILER_HEAT)),
             running=tuple(f > 0 for f in known) if known else None,
+            reference_age_s=self._age_s(reference_entity),
         )
         return reading, supply_entity, reference_entity
 
@@ -315,6 +374,9 @@ class SupplySensorCheck:
                 )
             self._pair = pair
             self.tracker = OffsetTracker()
+            # Het oordeel hoorde bij het oude paar; met de monsters gaat ook
+            # de melding weg, tot het nieuwe paar zelf genoeg zegt.
+            self._withdraw()
         if self.tracker.observe(dt_util.utcnow().timestamp(), reading):
             self._store.async_delay_save(self._data_to_save, 1800)
         self._async_evaluate()
@@ -332,6 +394,10 @@ class SupplySensorCheck:
 
         offset = self.tracker.offset()
         if offset is None:
+            # Geen oordeel meer (stilgevallen referentie, kalibratiesprong):
+            # dan ook geen melding.
+            if self._reported is not None:
+                self._withdraw()
             return
         low = offset < 0
         raise_k = RAISE_BELOW_K if low else RAISE_K
@@ -364,5 +430,11 @@ class SupplySensorCheck:
                 )
             self._reported = offset
         elif abs(offset) < clear_k:
-            ir.async_delete_issue(self._hass, DOMAIN, self.issue_id)
-            self._reported = None
+            self._withdraw()
+
+    @callback
+    def _withdraw(self) -> None:
+        from homeassistant.helpers import issue_registry as ir
+
+        ir.async_delete_issue(self._hass, DOMAIN, self.issue_id)
+        self._reported = None
