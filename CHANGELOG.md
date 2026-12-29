@@ -3,6 +3,24 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## v0.10.7-beta.44 — 2026-12-29
+
+- **Geen valse melding meer over de aanvoersensor als de CiC stilvalt.** Sinds
+  OpenQuatt v0.68 krijgt de Quatt CiC geen data meer. De Quatt-integratie blijft
+  dan "geladen" en blijft de laatste waarde tonen, alleen verandert die nooit
+  meer. De controle van de aanvoersensor mat daardoor op het testhuis een
+  afwijking van +4,5 K tegen een bevroren 27,0 °C, terwijl de sensor 0,1 K
+  naast de echte uitgang van de warmtepomp lag. Komt de aanvoer van OpenQuatt,
+  dan vergelijkt de controle nu met OpenQuatt's eigen wateruitgang. Een
+  vergelijkingssensor die tijdens stabiel stoken langer dan 2 uur niet
+  verandert, telt als stilgevallen. De melding verdwijnt vanzelf zodra er geen
+  oordeel meer is, en begint opnieuw te verzamelen tegen de nieuwe sensor.
+- **Melding onder Reparaties voor max-water op de oude standaardbron.**
+  Installaties van vóór beta.9 met het max-water-plafond aan stonden nog op
+  "Buitentemperatuur" en misten zo de kamerterm, de inhaalterm en de
+  BalanceBias. De melding biedt de keuze om over te stappen op
+  "Buitentemperatuur + kamer", of de oude bron bewust te houden.
+
 ## v0.10.7-beta.43 — 2026-12-28
 
 - **De vooruitblik met het 2R2C komt in de winter niet meer te warm uit.** De
