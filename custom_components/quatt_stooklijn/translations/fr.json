@@ -490,7 +490,7 @@
     },
     "room_sensor_sun": {
       "title": "Le soleil tombe sur votre thermostat",
-      "description": "Par temps ensoleillé, **{sensor}** monte jusqu'à **{kelvin} °C** entre **{van}** et **{tot}** par rapport à vos capteurs de pièce supplémentaires, qui restent stables. Le soleil tombe alors directement sur le capteur.\n\nL'intégration écrête ces pics ({uren} heures sur les deux dernières semaines), pour que le modèle de la maison et le conseil utilisent la vraie température de la pièce. Si votre chauffage se régule lui-même sur ce capteur, il voit toujours une pièce trop chaude et fournit moins.\n\nSi vous pouvez sortir le capteur du soleil (le déplacer, ou le protéger du soleil bas vers {van}–{tot}), cet avis disparaît de lui-même."
+      "description": "Par temps ensoleillé, **{sensor}** monte jusqu'à **{kelvin} °C** entre **{van}** et **{tot}** par rapport à vos capteurs de pièce supplémentaires, qui restent stables. Le soleil tombe alors directement sur le capteur. Vos capteurs supplémentaires font leur travail : inutile d'en ajouter d'autres.\n\nL'intégration écrête ces pics ({uren} heures sur les deux dernières semaines), pour que le modèle de la maison et le conseil utilisent la vraie température de la pièce. Si votre chauffage se régule lui-même sur ce capteur, il voit toujours une pièce trop chaude et fournit moins.\n\nSi vous pouvez sortir le capteur du soleil (le déplacer, ou le protéger du soleil bas vers {van}–{tot}), cet avis disparaît de lui-même."
     },
     "room_reference_sun": {
       "title": "Un capteur de pièce supplémentaire reçoit lui-même du soleil",

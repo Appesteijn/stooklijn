@@ -490,7 +490,7 @@
     },
     "room_sensor_sun": {
       "title": "De zon schijnt op je thermostaat",
-      "description": "**{sensor}** loopt op zonnige dagen tussen **{van}** en **{tot}** tot **{kelvin} °C** op ten opzichte van je extra kamersensoren, die vlak blijven. De zon schijnt dan direct op de sensor.\n\nDe integratie kapt die pieken af ({uren} uur in de laatste twee weken), zodat het huismodel en het advies met de echte kamertemperatuur rekenen. Regelt je verwarming zelf op deze sensor, dan ziet die nog wel een te warme kamer en levert ze minder.\n\nKun je de sensor uit de zon halen (verplaatsen, of de lage zon er rond {van}–{tot} afschermen), dan verdwijnt deze melding vanzelf."
+      "description": "**{sensor}** loopt op zonnige dagen tussen **{van}** en **{tot}** tot **{kelvin} °C** op ten opzichte van je extra kamersensoren, die vlak blijven. De zon schijnt dan direct op de sensor. Je extra kamersensoren doen hun werk: je hoeft er niets bij te zetten.\n\nDe integratie kapt die pieken af ({uren} uur in de laatste twee weken), zodat het huismodel en het advies met de echte kamertemperatuur rekenen. Regelt je verwarming zelf op deze sensor, dan ziet die nog wel een te warme kamer en levert ze minder.\n\nKun je de sensor uit de zon halen (verplaatsen, of de lage zon er rond {van}–{tot} afschermen), dan verdwijnt deze melding vanzelf."
     },
     "room_reference_sun": {
       "title": "Een extra kamersensor krijgt zelf zon",

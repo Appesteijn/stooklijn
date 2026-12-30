@@ -490,7 +490,7 @@
     },
     "room_sensor_sun": {
       "title": "The sun shines on your thermostat",
-      "description": "On sunny days **{sensor}** rises by up to **{kelvin} °C** between **{van}** and **{tot}** compared with your extra room sensors, which stay flat. The sun then shines directly on the sensor.\n\nThe integration cuts off those spikes ({uren} hours in the last two weeks), so the house model and the advice use the real room temperature. If your heating itself controls on this sensor, it still sees a room that is too warm and delivers less.\n\nIf you can get the sensor out of the sun (move it, or shield it from the low sun around {van}–{tot}), this notice disappears by itself."
+      "description": "On sunny days **{sensor}** rises by up to **{kelvin} °C** between **{van}** and **{tot}** compared with your extra room sensors, which stay flat. The sun then shines directly on the sensor. Your extra room sensors are doing their job: you don't need to add more.\n\nThe integration cuts off those spikes ({uren} hours in the last two weeks), so the house model and the advice use the real room temperature. If your heating itself controls on this sensor, it still sees a room that is too warm and delivers less.\n\nIf you can get the sensor out of the sun (move it, or shield it from the low sun around {van}–{tot}), this notice disappears by itself."
     },
     "room_reference_sun": {
       "title": "An extra room sensor gets sun itself",

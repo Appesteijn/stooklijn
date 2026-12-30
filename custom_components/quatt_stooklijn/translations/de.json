@@ -490,7 +490,7 @@
     },
     "room_sensor_sun": {
       "title": "Die Sonne scheint auf dein Thermostat",
-      "description": "**{sensor}** steigt an sonnigen Tagen zwischen **{van}** und **{tot}** um bis zu **{kelvin} °C** gegenüber deinen zusätzlichen Raumsensoren, die gleich bleiben. Die Sonne scheint dann direkt auf den Sensor.\n\nDie Integration schneidet diese Spitzen ab ({uren} Stunden in den letzten zwei Wochen), sodass Hausmodell und Empfehlung mit der echten Raumtemperatur rechnen. Regelt deine Heizung selbst nach diesem Sensor, sieht sie weiterhin einen zu warmen Raum und liefert weniger.\n\nKannst du den Sensor aus der Sonne nehmen (versetzen oder die tiefe Sonne um {van}–{tot} abschirmen), verschwindet diese Meldung von selbst."
+      "description": "**{sensor}** steigt an sonnigen Tagen zwischen **{van}** und **{tot}** um bis zu **{kelvin} °C** gegenüber deinen zusätzlichen Raumsensoren, die gleich bleiben. Die Sonne scheint dann direkt auf den Sensor. Deine zusätzlichen Raumsensoren erfüllen ihren Zweck: du musst keine weiteren hinzufügen.\n\nDie Integration schneidet diese Spitzen ab ({uren} Stunden in den letzten zwei Wochen), sodass Hausmodell und Empfehlung mit der echten Raumtemperatur rechnen. Regelt deine Heizung selbst nach diesem Sensor, sieht sie weiterhin einen zu warmen Raum und liefert weniger.\n\nKannst du den Sensor aus der Sonne nehmen (versetzen oder die tiefe Sonne um {van}–{tot} abschirmen), verschwindet diese Meldung von selbst."
     },
     "room_reference_sun": {
       "title": "Ein zusätzlicher Raumsensor bekommt selbst Sonne",
