@@ -758,6 +758,37 @@ omkering even boven de drempel).
   `get_significant_states(significant_changes_only=False)`, niet uit
   `state_changes_during_period` (alleen statewissels).
 
+## Het nulpunt van de warmtevraag kiest zichzelf op de score
+
+`choose_zero_point` (`analysis/solar_demand.py`), gebruikt door
+`QuattHeatDemandSensor._published_zero`. Het nulpunt van de regelaar is een
+seizoensgemiddelde en bevat de gemiddelde zon van zijn periode. Testhuis,
+dagstatistiek bij U 283: nulpunt okt 15,8 / nov 16,3 / dec 19,0 °C (PV gem.
+350 / 236 / 70 W). Met het vaste 17,0 lag de vraag in december 709 W onder de
+levering (25 dagen, score van de schaduwsensor); OpenQuatt's comfortgeheugen
+zat op zijn plafond (0,2 K) en de kamer hing op setpoint − 0,15 K. Zonder zon
+geleerd: −310 W, met zon: −80 W (analyse 02-01-2027).
+
+- **De schaduwsensor legt het nulpunt van de regelaar vast, niet het gekozen.**
+  `_demand` en `_zero_point` blijven de basis; alleen zo meet `vast` in de
+  score ook later wat het vaste nulpunt had gedaan. Wie dat omdraait, laat de
+  keuze zichzelf bevestigen.
+- **Van eenvoudig naar rijk, met marge** (50 W én 10 %): `zonder_zon` moet
+  `vast` duidelijk verslaan, `met_zon` wat er dan staat. Geen zonverwachting
+  voor vandaag: `met_zon` valt af.
+- **Boven de stookgrens van de regelaar blijft de vraag nul**, ook als het
+  gekozen nulpunt hoger ligt (de regel onder `_zero_point`). De firmware zelf
+  gebruikt haar nulpunt alleen voor haar eigen huismodel; met een externe vraag
+  is het geen harde grens, dus die grens houden wij.
+- **Hoogstens 1 K per uur, niet per dag.** Per dag begrenzen dooft de
+  zonverwachting uit: die verandert om middernacht.
+- **Binnen 3 K van de basis** (`MAX_ZERO_SHIFT_K`); testhuis dec: donkere dag
+  19,9 tegen 17,0.
+- Niet gemeten: het voorjaar, en de terugkoppeling. De geleverde warmte bevat
+  wat de comfortterm deed, en stuurt de gekozen variant mee, dan volgt de
+  levering hem beter. De marge remt dat, maar wie de keuze beoordeelt, kijkt
+  ook naar de kamer (afstand tot setpoint) en niet alleen naar de score.
+
 ## Wat de integratie naar de regelaar stuurt, gaat naar het actielog
 
 Elke schrijfactie naar een knop van de regelaar (max. aanvoertemperatuur,

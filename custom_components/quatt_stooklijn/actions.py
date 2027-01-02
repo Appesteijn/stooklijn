@@ -48,6 +48,9 @@ MAX_ACTIONS = 200
 KIND_MAX_WATER = "max_aanvoertemperatuur"
 KIND_SOUND = "geluidsniveau"
 KIND_BOILER_ASSIST = "ketelhulp"
+# Geen schrijfactie, maar wel wat Power House stuurt: het nulpunt van de
+# gekoppelde warmtevraag wisselde van variant.
+KIND_ZERO_POINT = "nulpunt_warmtevraag"
 
 
 ACTIONS_DATA = f"{DOMAIN}_actions"

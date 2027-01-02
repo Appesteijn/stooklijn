@@ -74,6 +74,32 @@ MIN_HOURS = 22
 #: vooruit. Korter is bijna een meting en zou de score te mooi maken.
 SEED_MIN_LEAD = 6
 
+# -- het nulpunt van de gepubliceerde warmtevraag (``choose_zero_point``) -----
+
+#: Over zoveel recente gescoorde dagen kiest de warmtevraag zijn nulpunt: kort
+#: genoeg om van herfst naar winter mee te gaan (testhuis: nulpunt okt 15,8,
+#: dec 19,0 bij dezelfde U), lang genoeg voor donkere én zonnige dagen.
+RECENT_DAYS = 14
+#: Minder gescoorde dagen in dat venster: het nulpunt van de regelaar blijft.
+MIN_CHOICE_DAYS = 7
+#: Een variant neemt het pas over als zijn fout zoveel kleiner is dan die van de
+#: huidige keus: minstens 50 W, en minstens 10 % ervan. Zo wint een variant niet
+#: op ruis, en wisselt de keus niet heen en weer bij bijna gelijke fouten.
+CHOICE_MARGIN_W = 50.0
+CHOICE_MARGIN_FRACTION = 0.10
+#: Het gekozen nulpunt blijft binnen zoveel graden van dat van de regelaar.
+#: Testhuis dec 2026: donkere dag 19,9 tegen 17,0, dus 3 K is net ruim.
+MAX_ZERO_SHIFT_K = 3.0
+#: Zo snel mag het gepubliceerde nulpunt bewegen. Per dag begrenzen zou de
+#: zonverwachting uitdoven (die verandert om middernacht); per uur houdt het een
+#: wissel of nieuwe dag bij ~280 W per uur, ruim binnen wat de firmware met haar
+#: eigen slew-limiter aankan.
+ZERO_RAMP_K_PER_HOUR = 1.0
+
+#: De varianten waaruit gekozen wordt, van eenvoudig naar rijk. ``zon_achteraf``
+#: hoort er niet bij: die kent de zon van de dag pas achteraf.
+CHOICE_VARIANTS = ("vast", "zonder_zon", "met_zon")
+
 
 def _num(value) -> float | None:
     try:
@@ -471,6 +497,9 @@ class SolarDemandLog:
             "dagen": len(rows),
             "waarvan_teruggevuld": sum(1 for _d, s, _dem in rows if s.seeded),
             "alle": block(rows),
+            # De laatste RECENT_DAYS gescoorde dagen: hierop kiest de
+            # warmtevraag zijn nulpunt (``choose_zero_point``).
+            "recent": block(rows[-RECENT_DAYS:]),
             "donker": block([r for r in rows if r[1].sun_latest < median]),
             "zonnig": block([r for r in rows if r[1].sun_latest >= median]),
             "per_maand": {m: block(sel) for m, sel in months.items()},
@@ -614,3 +643,125 @@ def refit(log: SolarDemandLog, day: date, u: float) -> Refit:
         fit_wind=log.wind_fit_before(day, u),
         wind_score=log.wind_score(u),
     )
+
+
+# -- het nulpunt van de gepubliceerde warmtevraag ------------------------------
+
+
+@dataclass(frozen=True)
+class ZeroPointChoice:
+    """Welk nulpunt de warmtevraag publiceert, en waarom.
+
+    ``zero_point`` is het doel; de sensor beweegt er met hoogstens
+    ``ZERO_RAMP_K_PER_HOUR`` naartoe (``ramp_zero_point``).
+    """
+
+    variant: str                    # een van CHOICE_VARIANTS
+    zero_point: float               # °C, binnen MAX_ZERO_SHIFT_K van de basis
+    reason: str                     # in gewone taal, voor attribuut en actielog
+    errors: dict                    # fout_w per variant over de recente dagen
+    days: int                       # gescoorde dagen in het recente venster
+    clamped: bool = False           # tegen MAX_ZERO_SHIFT_K aan
+
+
+def _margin(error: float) -> float:
+    return max(CHOICE_MARGIN_W, CHOICE_MARGIN_FRACTION * error)
+
+
+def choose_zero_point(
+    base_zero: float,
+    score: Mapping | None,
+    fit_with_sun: Fit | None,
+    fit_no_sun: Fit | None,
+    sun_today: float | None,
+    u: float | None,
+) -> ZeroPointChoice:
+    """Kies het nulpunt op de score van de laatste ``RECENT_DAYS`` dagen.
+
+    ``base_zero`` is het nulpunt van de regelaar (of het gemeten balanspunt):
+    een seizoensgemiddelde, met de gemiddelde zon van de periode waarover het
+    bepaald is erin. Op het testhuis past bij dezelfde U in oktober 15,8 °C en in
+    december 19,0; met het vaste 17,0 lag de vraag in december gemiddeld 709 W
+    onder de levering, en vulde de comfortterm van de firmware het gat door de
+    kamer op setpoint − 0,15 K te laten hangen (analyse 02-01-2027).
+
+    Volgorde van eenvoudig naar rijk: ``vast`` blijft, tenzij ``zonder_zon``
+    duidelijk beter scoort; ``met_zon`` neemt het over als hij op zijn beurt
+    duidelijk beter is dan wat er dan staat. "Duidelijk" is ``_margin``.
+    Zonder zonverwachting voor vandaag valt ``met_zon`` af.
+    """
+    recent = (score or {}).get("recent") or {}
+    errors = {
+        name: (recent.get(name) or {}).get("fout_w")
+        for name in CHOICE_VARIANTS
+    }
+    days = int((recent.get("vast") or {}).get("dagen") or 0)
+
+    def result(variant: str, zero: float, reason: str) -> ZeroPointChoice:
+        low, high = base_zero - MAX_ZERO_SHIFT_K, base_zero + MAX_ZERO_SHIFT_K
+        bounded = min(max(zero, low), high)
+        return ZeroPointChoice(
+            variant, round(bounded, 2), reason, errors, days,
+            clamped=abs(bounded - zero) > 1e-9,
+        )
+
+    if not u or u <= 0:
+        return result("vast", base_zero, "nog geen warmteverliescoëfficiënt")
+    if days < MIN_CHOICE_DAYS or errors["vast"] is None:
+        return result(
+            "vast", base_zero,
+            f"nog te weinig gescoorde dagen ({days} van {MIN_CHOICE_DAYS})",
+        )
+
+    variant, error = "vast", float(errors["vast"])
+    no_sun_err = errors["zonder_zon"]
+    if fit_no_sun is not None and no_sun_err is not None and no_sun_err <= error - _margin(error):
+        variant, error = "zonder_zon", float(no_sun_err)
+
+    sun_err = errors["met_zon"]
+    sun_beats = (
+        fit_with_sun is not None
+        and sun_err is not None
+        and sun_err <= error - _margin(error)
+    )
+    if sun_beats and sun_today is None:
+        reden_extra = "; met zon scoort beter, maar er is geen zonverwachting voor vandaag"
+    else:
+        reden_extra = ""
+    if sun_beats and sun_today is not None:
+        variant, error = "met_zon", float(sun_err)
+
+    def fmt(name: str) -> str:
+        value = errors.get(name)
+        return f"{name.replace('_', ' ')} {value} W" if value is not None else ""
+
+    fouten = ", ".join(x for x in (fmt(n) for n in CHOICE_VARIANTS) if x)
+    if variant == "vast":
+        return result(
+            "vast", base_zero,
+            f"vast nulpunt scoort niet duidelijk slechter ({fouten}, {days} dagen){reden_extra}",
+        )
+    if variant == "zonder_zon":
+        return result(
+            "zonder_zon", fit_no_sun.zero_point,
+            f"geleerd nulpunt zonder zon scoort beter ({fouten}, {days} dagen){reden_extra}",
+        )
+    return result(
+        "met_zon", fit_with_sun.effective_zero_point(u, sun_today),
+        f"nulpunt met de zonverwachting van vandaag scoort het best ({fouten}, {days} dagen)",
+    )
+
+
+def ramp_zero_point(current: float | None, target: float, elapsed_s: float) -> float:
+    """Beweeg van ``current`` naar ``target`` met hoogstens ZERO_RAMP_K_PER_HOUR.
+
+    Zonder vorige waarde (eerste keer, na een herstart) meteen het doel: de
+    firmware begrenst de stap zelf met haar slew-limiter, en na een herstart
+    is er geen vorige gepubliceerde waarde die we zouden kunnen voortzetten.
+    """
+    if current is None or not math.isfinite(current):
+        return target
+    step = ZERO_RAMP_K_PER_HOUR * max(0.0, elapsed_s) / 3600.0
+    if target > current:
+        return min(target, current + step)
+    return max(target, current - step)

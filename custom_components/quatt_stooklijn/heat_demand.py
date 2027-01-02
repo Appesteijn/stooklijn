@@ -20,8 +20,18 @@ Twee dingen worden bewust *niet* van de gepubliceerde waarde afgetrokken:
 * **De zonnewinst.** Zon warmt de kamer op, en dat ziet de firmware al via
   dezelfde comfortterm. Ook hier zou zelf aftrekken dubbeltellen.
 
-Wat overblijft is het kale huismodel: ``P = UA · (T_balans − T_buiten)``,
-begrensd op nul. De firmware kapt zelf af op ``Rated maximum house power``, dus
+Wat overblijft is het kale huismodel: ``P = UA · (T_nulpunt − T_buiten)``,
+begrensd op nul.
+
+**Het nulpunt is niet vrij van zon.** Dat van de regelaar (of het gemeten
+balanspunt) is een seizoensgemiddelde en trekt de gemiddelde zon van zijn
+periode al af; in december te veel (testhuis: 17,0 tegen 19,0 °C, ~700 W te
+weinig vraag). Sinds 01-2027 kiest de sensor daarom zelf tussen het vaste, het
+geleerde en het zonbewuste nulpunt, op de score van de schaduwsensor (zie
+``analysis.solar_demand.choose_zero_point`` en CLAUDE.md). De dubbeltelling
+hierboven speelt daarbij minder dan gedacht: de comfortterm van de firmware
+werkt alleen buiten de band (−0,1/+0,3 K), dus binnen de band ziet ze de zon
+niet. De firmware kapt zelf af op ``Rated maximum house power``, dus
 hier wordt niet op Pr geklemd — dat zou de verzadiging juist onzichtbaar maken.
 """
 

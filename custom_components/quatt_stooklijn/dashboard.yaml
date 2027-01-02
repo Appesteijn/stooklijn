@@ -1167,7 +1167,9 @@ views:
               **Warmtevraag** — {{ vraag }} W bij {{ state_attr(wv,
               'buiten_temp') }}°C buiten, gerekend vanaf een nulpunt van {{
               state_attr(wv, 'nulpunt') }}°C ({{ state_attr(wv, 'nulpunt_bron')
-              }}).
+              }}).{% if state_attr(wv, 'nulpunt_keuze') not in [none, 'vast'] %}
+              Het vaste nulpunt is {{ state_attr(wv, 'nulpunt_basis') }}°C; {{
+              state_attr(wv, 'nulpunt_reden') }}.{% endif %}
 
               {% if state_attr(wv, 'koppeling_actief') %}
 

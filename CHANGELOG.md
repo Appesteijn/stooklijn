@@ -3,6 +3,23 @@
 Alle noemenswaardige wijzigingen per release, opgebouwd uit de
 commitgeschiedenis. Versienummers volgen [SemVer](https://semver.org).
 
+## Nog niet uitgebracht
+
+- **De warmtevraag kiest zelf haar nulpunt.** Tot nu toe rekende de warmtevraag
+  met het nulpunt van de regelaar (de stookgrens van Power House), een
+  seizoensgemiddelde met de gemiddelde zon van herfst en voorjaar erin. In
+  december ligt het echte nulpunt hoger: op het testhuis 19,0 °C tegen 17,0.
+  Met het vaste nulpunt vroeg de warmtevraag in december gemiddeld ~700 W te
+  weinig, en vulde OpenQuatt dat aan door de kamer 0,15 K onder het setpoint
+  te laten hangen. De warmtevraag kiest nu op de score van de schaduwsensor
+  "warmtevraag met zon", over de laatste 14 dagen: het vaste nulpunt, het
+  geleerde nulpunt zonder zon, of het geleerde nulpunt met de zonverwachting
+  van vandaag. Een andere variant neemt het alleen over als hij duidelijk
+  beter scoort (minstens 50 W en 10 %). Het nulpunt blijft binnen 3 K van dat
+  van de regelaar, beweegt hoogstens 1 K per uur, en boven de stookgrens van
+  de regelaar blijft de vraag nul. Elke wissel komt in het logboek. Wie de
+  bronhelper van OpenQuatt op de warmtevraag heeft staan, hoeft niets te doen.
+
 ## v0.10.7-beta.44 — 2026-12-29
 
 - **Geen valse melding meer over de aanvoersensor als de CiC stilvalt.** Sinds

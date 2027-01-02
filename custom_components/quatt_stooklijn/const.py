@@ -412,6 +412,13 @@ SOURCE_NAMES: dict[str, str] = {
     "mpc": "Buitentemperatuur + kamer",
     "1r1c": "Huismodel + kamer",
 }
+# Het nulpunt van de warmtevraag (``analysis.solar_demand.choose_zero_point``):
+# de interne variantnamen zijn die van de score van "warmtevraag met zon".
+ZERO_VARIANT_NAMES: dict[str, str] = {
+    "vast": "het vaste nulpunt",
+    "zonder_zon": "het geleerde nulpunt zonder zon",
+    "met_zon": "het geleerde nulpunt met de zon van vandaag",
+}
 SOUND_LEVEL_OPTIONS = ["building87", "silent", "library", "normal"]
 DEFAULT_SOUND_LEVEL_MAX = "normal"  # standaard: geen beperking
 DEFAULT_SOUND_NIGHT_START_HOUR = 23

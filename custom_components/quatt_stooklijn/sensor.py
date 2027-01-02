@@ -67,6 +67,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     SOURCE_NAMES,
+    ZERO_VARIANT_NAMES,
     STATS_UNITS,
     CONF_DAL_END_HOUR,
     CONF_DAL_START_HOUR,
@@ -217,8 +218,11 @@ from .room_temperature import async_room_temperature, room_value
 from .analysis.solar_demand import (
     MIN_LEARN_DAYS_WIND,
     SolarDemandLog,
+    ZeroPointChoice,
+    choose_zero_point,
     day_means,
     day_sums,
+    ramp_zero_point,
     refit,
 )
 from .analysis.solar_forecast_log import SolarForecastLog
@@ -552,9 +556,13 @@ async def async_setup_entry(
     # stooklijnpunten hiernaast zijn merkneutraal en blijven.
     if async_has_quatt(hass):
         entities.append(QuattPowerHouseCalibrationSensor(hass, coordinator, entry))
-    entities.append(QuattHeatDemandSensor(hass, coordinator, entry))
-    # Schaduwmeting: dezelfde vraag, met de zonverwachting van de dag erin.
-    entities.append(QuattSolarDemandSensor(hass, coordinator, entry, mpc_sensor))
+    heat_demand_sensor = QuattHeatDemandSensor(hass, coordinator, entry)
+    entities.append(heat_demand_sensor)
+    # Schaduwmeting: dezelfde vraag, met de zonverwachting van de dag erin. Zijn
+    # score bepaalt welk nulpunt de warmtevraag zelf gebruikt.
+    solar_demand_sensor = QuattSolarDemandSensor(hass, coordinator, entry, mpc_sensor)
+    heat_demand_sensor._learner = solar_demand_sensor
+    entities.append(solar_demand_sensor)
 
     # Schaduwmeting van de prijsverschuiving — alleen als er een tarief is
     # ingesteld. Zonder tarief valt er niets te meten, en een sensor die altijd
@@ -5202,8 +5210,9 @@ class QuattHeatDemandSensor(
 ):
     """De warmtevraag van het huis in W — het koppelvlak naar Power House.
 
-    Publiceert ``P = UA · (T_balans − T_buiten)``, begrensd op nul, uit de
-    seizoensregressie over een jaar meetdata. Wie de OpenQuatt-bronhelper
+    Publiceert ``P = UA · (T_nulpunt − T_buiten)``, begrensd op nul, met UA uit
+    de seizoensregressie en een nulpunt dat gekozen wordt op de score van de
+    schaduwsensor "warmtevraag met zon" (``_published_zero``). Wie de OpenQuatt-bronhelper
     hiernaar laat wijzen vervangt daarmee de feedforward van Power House; de
     comfortterm, de clamp op ``Pr``, de slew-limiter en de waterbegrenzer
     blijven van de firmware. Zie ``heat_demand.py`` voor waarom hier bewust
@@ -5249,6 +5258,16 @@ class QuattHeatDemandSensor(
         self._openquatt_cache: tuple[float, dict[str, str]] | None = None
         # Eén melding per keer dat de bron bevriest, niet per uitgelezen veld.
         self._stale_logged = False
+        # De schaduwsensor "warmtevraag met zon" die de varianten scoort; hij
+        # wordt na het aanmaken gekoppeld (``async_setup_entry``). Zonder hem
+        # blijft het nulpunt dat van de regelaar.
+        self._learner: QuattSolarDemandSensor | None = None
+        # Het gepubliceerde nulpunt en wanneer het laatst bewoog (monotonic),
+        # voor de hellingbegrenzing. Na een herstart leeg: dan meteen het doel.
+        self._zero_published: float | None = None
+        self._zero_published_at: float | None = None
+        # De laatst gekozen variant, om alleen een wissel te loggen.
+        self._zero_variant: str | None = None
 
     @property
     def _outdoor_entity(self) -> str:
@@ -5405,9 +5424,112 @@ class QuattHeatDemandSensor(
         t_zero, _source = zero_point
         return round(hlc * max(0.0, t_zero - t_outdoor))
 
+    # -- het gekozen nulpunt ------------------------------------------------
+
+    def _zero_choice(self, base: float) -> ZeroPointChoice:
+        """Welk nulpunt de score van de schaduwsensor aanwijst.
+
+        Zie ``analysis.solar_demand.choose_zero_point``. De schaduwsensor blijft
+        zelf het nulpunt van de regelaar vastleggen als ``vast``: alleen zo meet
+        de score ook later nog wat het vaste nulpunt zou hebben gedaan.
+        """
+        learner = getattr(self, "_learner", None)
+        data = self.coordinator.data
+        u = data.heat_loss_hp.heat_loss_coefficient if data is not None else None
+        if learner is None:
+            return choose_zero_point(base, None, None, None, None, u)
+        sun = learner._log.sun_for(dt_util.now().date())
+        return choose_zero_point(
+            base, learner._score, learner._fit, learner._fit_no_sun,
+            sun[0] if sun else None, u,
+        )
+
+    def _published_zero(
+        self, openquatt: dict[str, str] | None = None
+    ) -> tuple[float, tuple[float, str], ZeroPointChoice] | None:
+        """(gepubliceerd nulpunt, basisnulpunt met bron, keuze), of None.
+
+        Het gepubliceerde nulpunt loopt met ``ZERO_RAMP_K_PER_HOUR`` naar het
+        doel. HA leest bij elke write zowel de waarde als de attributen; de
+        tweede aanroep komt vrijwel direct na de eerste en verschuift dus niets.
+        """
+        base = self._zero_point(openquatt)
+        if base is None:
+            return None
+        learner = getattr(self, "_learner", None)
+        if learner is not None and learner._score is None:
+            # Net na een (her)start rekent de schaduwsensor zijn score nog (in
+            # de executor, enkele minuten). Tot dan het vaste nulpunt, maar als
+            # wachtstand: geen helling en geen "wissel" in het actielog zodra de
+            # score er is. Anders zakt de vraag na elke herstart en kruipt ze
+            # uren terug (donkere dag: 17,0 → 19,9 °C bij 1 K per uur).
+            waiting = ZeroPointChoice(
+                "vast", round(base[0], 2), "de score wordt nog berekend", {}, 0)
+            return base[0], base, waiting
+        choice = self._zero_choice(base[0])
+        now = monotonic()
+        previous = getattr(self, "_zero_published", None)
+        at = getattr(self, "_zero_published_at", None)
+        elapsed = now - at if at is not None else 0.0
+        value = ramp_zero_point(previous, choice.zero_point, elapsed)
+        self._zero_published, self._zero_published_at = value, now
+        self._log_zero_variant(choice)
+        return value, base, choice
+
+    def _log_zero_variant(self, choice: ZeroPointChoice) -> None:
+        """Een andere variant gaat naar het actielog; de eerste keus niet.
+
+        De warmtevraag is geen schrijfactie, maar wie haar koppelt laat Power
+        House erop sturen: een wissel verschuift de feedforward met honderden
+        watts, en dat hoort terug te vinden te zijn (CLAUDE.md, actielog). De
+        eerste keus na een (her)start wordt niet gelogd: anders komt er bij
+        elke herstart een regel zonder dat er iets veranderde.
+        """
+        previous = getattr(self, "_zero_variant", None)
+        self._zero_variant = choice.variant
+        if previous is None or previous == choice.variant:
+            return
+        from .actions import KIND_ZERO_POINT, log_action
+
+        graden = f"{choice.zero_point:.1f}".replace(".", ",")
+        message = (
+            f"Warmtevraag rekent nu met {ZERO_VARIANT_NAMES[choice.variant]} "
+            f"({graden} °C, was {ZERO_VARIANT_NAMES[previous]}): {choice.reason}"
+        )
+        _LOGGER.info(message)
+        log_action(
+            self.hass, self._entry.entry_id, KIND_ZERO_POINT, message,
+            entity_id=self.entity_id,
+            variant=choice.variant, vorige=previous, nulpunt=choice.zero_point,
+        )
+
+    def _published_demand(self, openquatt: dict[str, str] | None = None) -> float | None:
+        """De warmtevraag met het gekozen nulpunt.
+
+        **Boven de stookgrens van de regelaar blijft de vraag nul**, ook als het
+        gekozen nulpunt hoger ligt: de gebruiker heeft daar zelf "niet stoken"
+        ingesteld (zie ``_zero_point``). Zonder regelaar is er geen stookgrens.
+        """
+        from .power_house import T0_FROM_CONTROLLER
+
+        data = self.coordinator.data
+        if data is None:
+            return None
+        hlc = data.heat_loss_hp.heat_loss_coefficient
+        if not hlc or hlc <= 0:
+            return None
+        zero = self._published_zero(openquatt)
+        t_outdoor = self._outdoor_temp()
+        if zero is None or t_outdoor is None:
+            return None
+        value, (base, source), _choice = zero
+        if source == T0_FROM_CONTROLLER and t_outdoor >= base:
+            return 0
+        return round(hlc * max(0.0, value - t_outdoor))
+
     @property
     def native_value(self) -> float | None:
-        return self._demand(self._openquatt())
+        return self._published_demand(self._openquatt())
 
     @property
     def extra_state_attributes(self) -> dict | None:
@@ -5418,7 +5540,8 @@ class QuattHeatDemandSensor(
         data = self.coordinator.data
         heat_loss = data.heat_loss_hp if data is not None else None
 
-        zero_point = self._zero_point(openquatt)
+        published = self._published_zero(openquatt)
+        zero_point = published[1] if published else None
         t_out = self._outdoor_temp()
         attrs: dict[str, Any] = {
             "buiten_temp": round(t_out, 2) if t_out is not None else None,
@@ -5432,8 +5555,23 @@ class QuattHeatDemandSensor(
                 if heat_loss and heat_loss.balance_point is not None
                 else None
             ),
-            "nulpunt": round(zero_point[0], 2) if zero_point else None,
-            "nulpunt_bron": zero_point[1] if zero_point else None,
+            # Het nulpunt waarmee de vraag nu gerekend wordt (gekozen, en met
+            # de helling onderweg), en waar het vandaan komt.
+            "nulpunt": round(published[0], 2) if published else None,
+            "nulpunt_bron": (
+                zero_point[1] if published and published[2].variant == "vast"
+                else ZERO_VARIANT_NAMES[published[2].variant] if published
+                else None
+            ),
+            # Het nulpunt van de regelaar (of de meting): de basis en de
+            # stookgrens, en wat de score ``vast`` noemt.
+            "nulpunt_basis": round(zero_point[0], 2) if zero_point else None,
+            "nulpunt_basis_bron": zero_point[1] if zero_point else None,
+            "nulpunt_keuze": published[2].variant if published else None,
+            "nulpunt_doel": published[2].zero_point if published else None,
+            "nulpunt_reden": published[2].reason if published else None,
+            "nulpunt_fout_w": published[2].errors if published else None,
+            "nulpunt_begrensd": published[2].clamped if published else None,
             "formule": "UA × max(0, T_nulpunt − T_buiten)",
             "koppeling": link.status,
             "koppeling_actief": link.active,
@@ -5457,7 +5595,7 @@ class QuattHeatDemandSensor(
         rated_entity = openquatt.get(ROLE_PH_RATED_POWER)
         rated = get_float_state(self.hass, rated_entity) if rated_entity else None
         attrs["firmware_plafond_w"] = rated
-        value = self._demand(openquatt)
+        value = self._published_demand(openquatt)
         attrs["boven_firmware_plafond"] = (
             bool(rated is not None and value is not None and value > rated)
         )
@@ -5467,9 +5605,9 @@ class QuattHeatDemandSensor(
 class QuattSolarDemandSensor(QuattHeatDemandSensor):
     """Schaduwmeting: de warmtevraag als die de zon van vandaag kende.
 
-    **Deze sensor stuurt niets aan** en hoort niet in de bronhelper van
-    OpenQuatt: de firmware trekt de zon via de kamer al af (zie
-    ``heat_demand.py``). De stand is ``warmtevraag`` met een nulpunt dat meebeweegt
+    **Deze sensor stuurt zelf niets aan.** Zijn score bepaalt wel welk nulpunt
+    de gewone warmtevraag gebruikt (``choose_zero_point``); koppel dus die, niet
+    deze. De stand is ``warmtevraag`` met een nulpunt dat meebeweegt
     met de zonverwachting die de avond ervóór bekend was; ``score`` zet achteraf
     per dag beide naast de geleverde warmte. Zie ``analysis/solar_demand.py``.
     """
